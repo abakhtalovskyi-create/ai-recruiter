@@ -1,0 +1,18 @@
+{
+  "userId": "sample",
+  "targetRoles": ["Software Engineer", "Backend Engineer", "Full Stack Engineer"],
+  "seniority": "senior",
+  "yearsExperience": 7,
+  "skills": [
+    { "name": "TypeScript", "key": "typescript", "proof": ["f1"] },
+    { "name": "Node.js", "key": "node", "proof": ["f1"] },
+    { "name": "React", "key": "react", "proof": [] },
+    { "name": "PostgreSQL", "key": "postgres", "proof": [] },
+    { "name": "AWS", "key": "aws", "proof": [] },
+    { "name": "Docker", "key": "docker", "proof": [] }
+  ],
+  "facts": [{ "id": "f1", "kind": "achievement", "text": "Built a billing API in TypeScript", "evidence": [{ "type": "cv", "ref": "cv" }], "confirmed": true }],
+  "locations": ["Kyiv, Ukraine"],
+  "workplaces": ["remote"],
+  "workAuthorization": ["UA", "PL"]
+}

@@ -1,0 +1,76 @@
+/** Normalised vacancy, whatever ATS it came from. */
+export type Source = "greenhouse" | "lever" | "ashby";
+
+export type Workplace = "remote" | "hybrid" | "onsite" | "unknown";
+
+export interface Salary {
+  min?: number;
+  max?: number;
+  currency?: string;
+  /** Normalised to a yearly figure when the source gives an hourly/monthly one. */
+  period: "year";
+}
+
+export interface Job {
+  /** Stable id: `${source}:${board}:${externalId}`. */
+  id: string;
+  source: Source;
+  board: string;
+  externalId: string;
+  company: string;
+  title: string;
+  url: string;
+  applyUrl?: string;
+  locations: string[];
+  workplace: Workplace;
+  department?: string;
+  employmentType?: string;
+  salary?: Salary;
+  /** Plain text, HTML stripped. */
+  description: string;
+  /** ISO date the posting was first published, when the source says. */
+  publishedAt?: string;
+  /** ISO date of the last update the source reports. */
+  updatedAt?: string;
+  /** When our crawler first and last saw it (set by the store, not the adapter). */
+  firstSeenAt?: string;
+  lastSeenAt?: string;
+}
+
+export type Seniority = "intern" | "junior" | "mid" | "senior" | "staff" | "principal" | "lead" | "manager" | "director";
+
+/** A fact the candidate can back up. Every CV line must cite at least one. */
+export interface Fact {
+  id: string;
+  kind: "role" | "skill" | "achievement" | "education" | "certification" | "project";
+  text: string;
+  /** Where the fact comes from: the uploaded CV, GitHub, the user's own answer... */
+  evidence: { type: "cv" | "github" | "linkedin_pdf" | "user_answer" | "portfolio"; ref: string }[];
+  /** The user confirmed it is true. Unconfirmed facts never reach an application. */
+  confirmed: boolean;
+}
+
+export interface Skill {
+  name: string;
+  /** Canonical key, e.g. "typescript". */
+  key: string;
+  years?: number;
+  /** Fact ids that prove it. Empty = claimed only. */
+  proof: string[];
+}
+
+export interface ProofProfile {
+  userId: string;
+  headline?: string;
+  targetRoles: string[];
+  seniority?: Seniority;
+  yearsExperience?: number;
+  skills: Skill[];
+  facts: Fact[];
+  locations: string[];
+  /** Willing to work fully remote / relocate / hybrid. */
+  workplaces: Workplace[];
+  /** Countries the user can legally work in without sponsorship (ISO-2). */
+  workAuthorization: string[];
+  salaryFloor?: { amount: number; currency: string };
+}

@@ -1,0 +1,5 @@
+{"jobs":[
+{"id":"9f-1","title":"Staff Frontend Engineer","location":"New York, NY","department":"Engineering","isRemote":false,"workplaceType":"Hybrid","employmentType":"FullTime","publishedAt":"2026-12-15T00:00:00.000Z","isListed":true,"jobUrl":"https://jobs.ashbyhq.com/initech/9f-1","applyUrl":"https://jobs.ashbyhq.com/initech/9f-1/application",
+"descriptionPlain":"Lead our web platform. 8+ years of experience. React, TypeScript, Next.js, GraphQL. Testing with Playwright.","compensation":{"scrapeableCompensationSalarySummary":"$210K - $260K"}},
+{"id":"9f-2","title":"Hidden role","location":"Remote","isRemote":true,"jobUrl":"https://jobs.ashbyhq.com/initech/9f-2","isListed":false}
+]}

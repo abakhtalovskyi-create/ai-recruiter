@@ -1,0 +1,12 @@
+[
+  { "source": "greenhouse", "board": "stripe", "company": "Stripe" },
+  { "source": "greenhouse", "board": "airbnb", "company": "Airbnb" },
+  { "source": "greenhouse", "board": "databricks", "company": "Databricks" },
+  { "source": "greenhouse", "board": "gitlab", "company": "GitLab" },
+  { "source": "greenhouse", "board": "grafanalabs", "company": "Grafana Labs" },
+  { "source": "lever", "board": "palantir", "company": "Palantir" },
+  { "source": "lever", "board": "spotify", "company": "Spotify" },
+  { "source": "ashby", "board": "ramp", "company": "Ramp" },
+  { "source": "ashby", "board": "linear", "company": "Linear" },
+  { "source": "ashby", "board": "supabase", "company": "Supabase" }
+]

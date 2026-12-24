@@ -1,0 +1,8 @@
+[
+{"id":"a1b2","text":"Senior Backend Engineer","hostedUrl":"https://jobs.lever.co/globex/a1b2","applyUrl":"https://jobs.lever.co/globex/a1b2/apply","createdAt":1797638400000,"workplaceType":"remote",
+"categories":{"location":"Remote - Europe","team":"Platform","commitment":"Full-time","allLocations":["Remote - Europe"]},
+"descriptionPlain":"Globex runs logistics software used by 2,000 warehouses across Europe and we are growing the platform team.\n",
+"lists":[{"text":"Requirements","content":"<li>4+ years of backend experience</li><li>Python and Django or FastAPI</li><li>PostgreSQL and Redis</li><li>Docker, Kubernetes</li>"},{"text":"Nice to have","content":"<li>Kafka</li><li>Terraform</li>"}],
+"additionalPlain":"We offer a fully remote setup across EU time zones, a learning budget, 28 days of paid leave, and a modern hardware package. We hire without regard to background and we welcome applicants of all kinds.",
+"salaryRange":{"min":6000,"max":8000,"currency":"EUR","interval":"per-month-salary"}}
+]

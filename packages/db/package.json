@@ -1,0 +1,1 @@
+{ "name": "@air/db", "version": "0.1.0", "private": true, "scripts": { "test": "echo 'migrations are checked in CI'", "typecheck": "true" } }
