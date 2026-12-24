@@ -13,7 +13,10 @@ A candidate-loyal job-search agent: it finds real, open roles that fit, writes a
 | `packages/core/src/score/match.ts` | Hard filters (role, format, work authorisation, level, salary floor) plus a 0–100 fit score with matched, missing and unproven skills | M3 |
 | `packages/core/src/score/diagnostic.ts` | The free diagnostic: eligible and strong jobs in the last 30 days, ghost share, salary quartiles (only from 5+ real salaries), top skill gaps | M2 |
 | `packages/db/migrations` | Postgres 16 + pgvector schema with row-level security on every user table | data model |
-| `scripts/diagnose.ts` | Runs the diagnostic live against real boards | M2 |
+| `packages/core/src/ingest/djinni.ts` | Djinni: list pages (schema.org JSON-LD) plus job pages for publish date, views, applications and recruiter response activity | M3 |
+| `packages/core/src/ingest/dou.ts` | DOU vacancy RSS per category (research only until DOU agrees: its terms forbid automated collection) | M3 |
+| `scripts/ua/` | Ukrainian market test: `run.ts` crawls, `enrich.ts` fills job-page stats, `report.ts` re-runs the diagnostic on saved jobs | M2 |
+| `scripts/diagnose.ts` | Runs the diagnostic live against US ATS boards | M2 |
 
 Everything is deterministic code; LLM steps (CV parsing, tailoring, coaching) plug in on top and must pass `checkLines()`.
 
@@ -21,9 +24,10 @@ Everything is deterministic code; LLM steps (CV parsing, tailoring, coaching) pl
 
 ```sh
 pnpm install
-pnpm test          # 17 tests on recorded API-shaped fixtures
+pnpm test          # 26 tests on recorded API-shaped fixtures
 pnpm typecheck
 pnpm tsx scripts/diagnose.ts scripts/boards.json scripts/sample-profile.json   # needs network access to the three ATS APIs
+NODE_USE_ENV_PROXY=1 pnpm tsx scripts/ua/run.ts > out.json      # Ukrainian test, ~5 minutes at 1 request/second
 ```
 
 ## Rules this code keeps

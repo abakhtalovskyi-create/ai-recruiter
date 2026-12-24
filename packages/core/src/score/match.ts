@@ -24,10 +24,13 @@ const COUNTRY_WORDS: Record<string, RegExp> = {
   CA: /\b(canada)\b/i,
   GB: /\b(united kingdom|uk\b|london|england)\b/i,
   DE: /\b(germany|berlin|munich)\b/i,
-  PL: /\b(poland|warsaw|krakow|wroclaw)\b/i,
-  UA: /\b(ukraine|kyiv|lviv)\b/i,
-  EU: /\b(europe|emea|eu\b)\b/i,
+  PL: /\b(poland|warsaw|krakow|wroclaw|gdansk)\b/i,
+  UA: /(ukraine|україна|kyiv|kiev|lviv|kharkiv|dnipro|odesa|odessa|київ|львів|харків|дніпро|одеса|вінниця|запоріжжя|івано-франківськ|тернопіль|чернівці|ужгород|полтава|черкаси|житомир|рівне|луцьк|хмельницький|суми|чернігів|миколаїв|херсон|кропивницький)/i,
+  EU: /\b(eu|european union)\b/i,
+  // Geographic Europe as boards use it ("Remote - Europe", Djinni's region): Ukraine is in it.
+  EUROPE: /\b(europe|emea)\b/i,
 };
+const EUROPE_EXTRA = new Set(["UA", "GB", "CH", "NO", "MD", "GE", "RS", "BA", "ME", "MK", "AL"]);
 const EU = new Set(["DE", "PL", "FR", "ES", "NL", "IT", "PT", "CZ", "RO", "SE", "IE", "AT", "BE", "LT", "LV", "EE"]);
 
 function titleFits(profile: ProofProfile, job: Job): boolean {
@@ -56,18 +59,27 @@ export function match(profile: ProofProfile, job: Job): MatchResult {
   const countries = restrictedTo(job);
   if (countries.length) {
     const auth = new Set(profile.workAuthorization);
-    const ok = countries.some((c) => auth.has(c) || (c === "EU" && [...auth].some((a) => EU.has(a))));
+    const ok = countries.some((c) => auth.has(c) || (c === "EU" && [...auth].some((a) => EU.has(a))) || (c === "EUROPE" && [...auth].some((a) => EU.has(a) || EUROPE_EXTRA.has(a))));
     if (!ok) blockers.push(`Потрібне право на роботу: ${countries.join(", ")}`);
   }
 
   const jobLevel = seniorityFromTitle(job.title);
   if (jobLevel && profile.seniority) {
     const gap = LEVEL[jobLevel] - LEVEL[profile.seniority];
-    if (gap >= 2 || gap <= -2) blockers.push(`Рівень ${jobLevel} далекий від твого (${profile.seniority})`);
+    if (gap >= 2 || gap <= -2) blockers.push(`Рівень: ${jobLevel} далекий від твого (${profile.seniority})`);
   }
 
   if (profile.salaryFloor && job.salary?.max && job.salary.currency === profile.salaryFloor.currency && job.salary.max < profile.salaryFloor.amount)
     blockers.push(`Максимум ${job.salary.max} ${job.salary.currency} нижче твого мінімуму`);
+
+  const CEFR = ["A1", "A2", "B1", "B2", "C1", "C2"];
+  const asksEn = CEFR.indexOf((job.signals?.englishLevel ?? "").slice(0, 2).toUpperCase());
+  const hasEn = CEFR.indexOf((profile.englishLevel ?? "").slice(0, 2).toUpperCase());
+  let enPenalty = 0;
+  if (asksEn >= 0 && hasEn >= 0) {
+    if (asksEn - hasEn >= 2) blockers.push(`Англійська: просять ${CEFR[asksEn]}, у тебе ${CEFR[hasEn]}`);
+    else if (asksEn - hasEn === 1) { enPenalty = 8; reasons.push(`Англійська на рівень нижча за потрібну (${CEFR[asksEn]})`); }
+  }
 
   const { required, nice } = requiredAndNice(job.description);
   const have = new Map(profile.skills.map((s) => [s.key, s]));
@@ -83,7 +95,8 @@ export function match(profile: ProofProfile, job: Job): MatchResult {
   score += nice.length ? 10 * (niceHit.length / nice.length) : 5;
   if (jobLevel && profile.seniority) score += Math.abs(LEVEL[jobLevel] - LEVEL[profile.seniority]) < 1 ? 15 : 7;
   else score += 10;
-  const asked = yearsAsked(job.description);
+  score -= enPenalty;
+  const asked = job.signals?.monthsExperience ? Math.round(job.signals.monthsExperience / 12) : yearsAsked(job.description);
   if (asked === undefined || profile.yearsExperience === undefined) score += 6;
   else if (profile.yearsExperience >= asked) score += 10;
   else if (profile.yearsExperience >= asked - 1) score += 5;

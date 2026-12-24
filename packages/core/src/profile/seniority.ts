@@ -3,13 +3,13 @@ import type { Seniority } from "../types.js";
 const RULES: [RegExp, Seniority][] = [
   [/\bintern(ship)?\b/i, "intern"],
   [/\b(director|head of|vp\b|vice president)/i, "director"],
-  [/\b(engineering|product|design|data) manager\b|\bmanager,/i, "manager"],
+  [/\bengineering manager\b|\bhead of engineering\b/i, "manager"],
   [/\bprincipal\b|\bdistinguished\b/i, "principal"],
   [/\bstaff\b/i, "staff"],
   [/\b(lead|tech lead)\b/i, "lead"],
   [/\b(senior|sr\.?)\b|\biii\b|\b3\b$/i, "senior"],
   [/\b(junior|jr\.?|entry[- ]level|graduate|new grad)\b|\bi\b$/i, "junior"],
-  [/\b(mid[- ]?level|intermediate)\b|\bii\b|\b2\b$/i, "mid"],
+  [/\b(mid[- ]?level|middle|intermediate)\b|\bii\b|\b2\b$/i, "mid"],
 ];
 
 export function seniorityFromTitle(title: string): Seniority | undefined {

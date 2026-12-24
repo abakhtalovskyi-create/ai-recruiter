@@ -1,6 +1,6 @@
 import type { Job, Salary, Workplace } from "../types.js";
 
-export type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+export type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
 
 export interface BoardRef {
   /** Board token / site name in the ATS, e.g. "stripe". */

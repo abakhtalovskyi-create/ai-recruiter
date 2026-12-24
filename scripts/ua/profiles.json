@@ -1,0 +1,16 @@
+[
+  { "userId": "python-mid", "headline": "Middle Python developer, 4 years", "targetRoles": ["Python Developer", "Python Engineer", "Backend Developer", "Backend Engineer"], "seniority": "mid", "yearsExperience": 4, "englishLevel": "B2",
+    "skills": [{"name":"Python","key":"python","proof":["f1"]},{"name":"Django","key":"django","proof":["f1"]},{"name":"FastAPI","key":"fastapi","proof":[]},{"name":"PostgreSQL","key":"postgres","proof":[]},{"name":"Docker","key":"docker","proof":[]},{"name":"REST","key":"rest","proof":[]},{"name":"Redis","key":"redis","proof":[]}],
+    "facts": [{"id":"f1","kind":"achievement","text":"Built a Django REST backend for an e-commerce site","evidence":[{"type":"cv","ref":"cv"}],"confirmed":true}],
+    "locations": ["Київ"], "workplaces": ["remote", "hybrid", "onsite"], "workAuthorization": ["UA"] },
+  { "userId": "frontend-senior", "headline": "Senior React/TypeScript developer, 6 years", "targetRoles": ["Frontend Developer", "Front-end Developer", "Front End Developer", "Frontend Engineer", "React Developer", "React Engineer", "Full Stack Developer", "Fullstack Developer"], "seniority": "senior", "yearsExperience": 6, "englishLevel": "B2",
+    "skills": [{"name":"TypeScript","key":"typescript","proof":["f1"]},{"name":"JavaScript","key":"javascript","proof":["f1"]},{"name":"React","key":"react","proof":["f1"]},{"name":"Next.js","key":"nextjs","proof":[]},{"name":"Node.js","key":"node","proof":[]},{"name":"GraphQL","key":"graphql","proof":[]},{"name":"Testing","key":"testing","proof":[]},{"name":"Figma","key":"figma","proof":[]}],
+    "facts": [{"id":"f1","kind":"achievement","text":"Led the React/TypeScript rewrite of a SaaS dashboard","evidence":[{"type":"cv","ref":"cv"}],"confirmed":true}],
+    "locations": ["Львів"], "workplaces": ["remote"], "workAuthorization": ["UA"] },
+  { "userId": "qa-mid", "headline": "QA automation engineer, 3 years", "targetRoles": ["QA Automation", "QA Engineer", "Automation QA", "AQA"], "seniority": "mid", "yearsExperience": 3, "englishLevel": "B1",
+    "skills": [{"name":"JavaScript","key":"javascript","proof":[]},{"name":"TypeScript","key":"typescript","proof":[]},{"name":"Testing","key":"testing","proof":[]},{"name":"SQL","key":"sql","proof":[]},{"name":"REST","key":"rest","proof":[]},{"name":"CI/CD","key":"cicd","proof":[]}],
+    "facts": [], "locations": ["Дніпро"], "workplaces": ["remote", "hybrid"], "workAuthorization": ["UA"] },
+  { "userId": "pm-mid", "headline": "Product manager, 4 years, B2C apps", "targetRoles": ["Product Manager", "Product Owner"], "seniority": "mid", "yearsExperience": 4, "englishLevel": "C1",
+    "skills": [{"name":"SQL","key":"sql","proof":[]},{"name":"A/B testing","key":"ab_testing","proof":[]},{"name":"Figma","key":"figma","proof":[]},{"name":"Excel","key":"excel","proof":[]}],
+    "facts": [], "locations": ["Київ"], "workplaces": ["remote", "hybrid"], "workAuthorization": ["UA"] }
+]

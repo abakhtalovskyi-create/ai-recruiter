@@ -90,7 +90,7 @@ describe("match", () => {
     const jobs = await allJobs();
     const m = match({ ...profile, targetRoles: ["Frontend Engineer"], seniority: "mid" }, jobs[3]!);
     expect(m.blockers).toContain("Формат роботи: hybrid");
-    expect(m.blockers.some((b) => b.startsWith("Рівень staff"))).toBe(true);
+    expect(m.blockers.some((b) => b.startsWith("Рівень: staff"))).toBe(true);
   });
 });
 

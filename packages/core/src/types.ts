@@ -1,5 +1,5 @@
 /** Normalised vacancy, whatever ATS it came from. */
-export type Source = "greenhouse" | "lever" | "ashby";
+export type Source = "greenhouse" | "lever" | "ashby" | "djinni" | "dou";
 
 export type Workplace = "remote" | "hybrid" | "onsite" | "unknown";
 
@@ -35,6 +35,31 @@ export interface Job {
   /** When our crawler first and last saw it (set by the store, not the adapter). */
   firstSeenAt?: string;
   lastSeenAt?: string;
+  /** Board-specific facts that feed ghost and competition scores. */
+  signals?: JobSignals;
+}
+
+export interface JobSignals {
+  /** Months of experience the employer asks for. */
+  monthsExperience?: number;
+  englishLevel?: string;
+  /** Djinni: "$".."$$$$" salary band relative to other jobs. */
+  salaryBand?: number;
+  /** Djinni: the company has confirmed hires on the board. */
+  confirmedHires?: boolean;
+  /** Djinni: when the post was last raised; publishedAt keeps the first publication. */
+  bumpedAt?: string;
+  views30d?: number;
+  applications30d?: number;
+  viewsTotal?: number;
+  applicationsTotal?: number;
+  industry?: string;
+  /** Djinni: how often and how fast the recruiter answers, e.g. "Very high". */
+  responseActivity?: string;
+  /** Djinni: when the recruiter last answered any application on this job. */
+  lastRespondedAt?: string;
+  /** Recruiting agency rather than the employer itself. */
+  agency?: boolean;
 }
 
 export type Seniority = "intern" | "junior" | "mid" | "senior" | "staff" | "principal" | "lead" | "manager" | "director";
@@ -73,4 +98,6 @@ export interface ProofProfile {
   /** Countries the user can legally work in without sponsorship (ISO-2). */
   workAuthorization: string[];
   salaryFloor?: { amount: number; currency: string };
+  /** CEFR level, e.g. "B2". */
+  englishLevel?: string;
 }

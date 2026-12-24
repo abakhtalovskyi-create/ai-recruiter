@@ -63,8 +63,20 @@ export function ghostScore(job: Job, ctx: GhostContext): GhostScore {
 
   if (job.description.length < 600) s.push({ code: "thin_description", points: 10, reason: "Дуже короткий опис" });
 
+  const sig = job.signals;
+  const bumped = days(sig?.bumpedAt, ctx.now);
+  if (age !== undefined && bumped !== undefined && age - bumped > 30)
+    s.push({ code: "bumped", points: 10, reason: `Висить ${age} днів і її регулярно піднімають` });
+  if (sig?.agency) s.push({ code: "agency", points: 5, reason: "Розміщує рекрутингова агенція, роботодавець невідомий" });
+  const act = sig?.responseActivity?.toLowerCase();
+  if (act === "low" || act === "very low") s.push({ code: "slow_responses", points: 15, reason: "Рекрутер рідко відповідає на відгуки" });
+  if (act === "very high") s.push({ code: "fast_responses", points: -10, reason: "Рекрутер відповідає часто і швидко" });
+  const silent = days(sig?.lastRespondedAt, ctx.now);
+  if (silent !== undefined && silent > 21) s.push({ code: "silent", points: 15, reason: `Рекрутер не відповідав ${silent} днів` });
+  if (sig?.confirmedHires) s.push({ code: "confirmed_hires", points: -15, reason: "Компанія вже реально наймала через цей сайт" });
+
   if ((ctx.boardOpenCount ?? 0) > 400) s.push({ code: "huge_board", points: 5, reason: "Компанія тримає дуже багато відкритих вакансій" });
 
-  const score = Math.min(100, s.reduce((a, x) => a + x.points, 0));
+  const score = Math.max(0, Math.min(100, s.reduce((a, x) => a + x.points, 0)));
   return { score, band: score >= 50 ? "high" : score >= 25 ? "medium" : "low", signals: s };
 }

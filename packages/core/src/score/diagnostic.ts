@@ -21,6 +21,8 @@ export interface Diagnostic {
   topGaps: { skill: string; jobs: number }[];
   /** Skills the profile claims, the market asks for, and no proof exists for. */
   proveNext: { skill: string; jobs: number }[];
+  /** Median applications per eligible posting in the last 30 days, where the board shows it. */
+  competition?: { medianApplications30d: number; sample: number };
   /** Why the rest were filtered out, most common first. */
   blockers: { reason: string; jobs: number }[];
   best: { job: Job; match: MatchResult; ghost: number }[];
@@ -74,6 +76,9 @@ export function diagnose(
     salary: mids.length >= 5 ? { currency: cur, p25: quantile(mids, 0.25), median: quantile(mids, 0.5), p75: quantile(mids, 0.75), sample: mids.length } : undefined,
     topGaps: countBy(eligible.flatMap((r) => r.match.missing)).slice(0, 5).map(([skill, n]) => ({ skill, jobs: n })),
     proveNext: countBy(eligible.flatMap((r) => r.match.unproven)).slice(0, 5).map(([skill, n]) => ({ skill, jobs: n })),
+    competition: ((xs) => (xs.length >= 5 ? { medianApplications30d: quantile(xs, 0.5), sample: xs.length } : undefined))(
+      eligible.map((r) => r.job.signals?.applications30d).filter((x): x is number => typeof x === "number"),
+    ),
     blockers: countBy(rows.flatMap((r) => r.match.blockers.map((b) => b.replace(/:.*$/, "")))).map(([reason, n]) => ({ reason, jobs: n })),
     best: strong
       .sort((a, b) => b.match.score - a.match.score || a.ghost.score - b.ghost.score)
