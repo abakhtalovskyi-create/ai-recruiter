@@ -9,3 +9,4 @@ export * from "./score/match.js";
 export * from "./score/diagnostic.js";
 export * from "./report/person.js";
 export * from "./llm/cv-schema.js";
+export * from "./digest.js";

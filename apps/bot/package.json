@@ -1,0 +1,21 @@
+{
+  "name": "@air/bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@air/core": "workspace:*",
+    "@air/db": "workspace:*"
+  },
+  "devDependencies": {
+    "postgres": "^3.4.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

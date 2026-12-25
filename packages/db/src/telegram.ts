@@ -1,0 +1,71 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import type { MatchResult } from "@air/core";
+import type { Sql } from "./client.js";
+
+/**
+ * Deep-link token for t.me/<bot>?start=<token>: the user id and a short HMAC,
+ * base64url, under Telegram's 64-char start-parameter limit.
+ */
+export function linkToken(userId: string, secret: string): string {
+  const id = Buffer.from(userId.replace(/-/g, ""), "hex");
+  const mac = createHmac("sha256", secret).update(id).digest().subarray(0, 12);
+  return Buffer.concat([id, mac]).toString("base64url");
+}
+
+export function readLinkToken(token: string, secret: string): string | null {
+  let raw: Buffer;
+  try { raw = Buffer.from(token, "base64url"); } catch { return null; }
+  if (raw.length !== 28) return null;
+  const id = raw.subarray(0, 16), mac = raw.subarray(16);
+  const want = createHmac("sha256", secret).update(id).digest().subarray(0, 12);
+  if (!timingSafeEqual(mac, want)) return null;
+  const h = id.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** Links a chat to a profile. A chat can belong to one profile only; relinking moves it. */
+export async function linkTelegram(sql: Sql, userId: string, chatId: number): Promise<boolean> {
+  return sql.begin(async (tx) => {
+    await tx`update profiles set telegram_chat_id = null where telegram_chat_id = ${chatId} and user_id <> ${userId}`;
+    const r = await tx`update profiles set telegram_chat_id = ${chatId} where user_id = ${userId}`;
+    return r.count === 1;
+  });
+}
+
+export async function unlinkTelegram(sql: Sql, chatId: number): Promise<void> {
+  await sql`update profiles set telegram_chat_id = null where telegram_chat_id = ${chatId}`;
+}
+
+export async function userByChat(sql: Sql, chatId: number): Promise<string | undefined> {
+  const [r] = await sql<{ user_id: string }[]>`select user_id from profiles where telegram_chat_id = ${chatId}`;
+  return r?.user_id;
+}
+
+/** People to send a digest to: linked chat and at least one confirmed fact. */
+export async function digestRecipients(sql: Sql): Promise<{ userId: string; chatId: number }[]> {
+  const rows = await sql<{ user_id: string; telegram_chat_id: string }[]>`
+    select p.user_id, p.telegram_chat_id from profiles p
+    where p.telegram_chat_id is not null
+      and exists (select 1 from facts f where f.user_id = p.user_id and f.confirmed)`;
+  return rows.map((r) => ({ userId: r.user_id, chatId: Number(r.telegram_chat_id) }));
+}
+
+export async function shownJobIds(sql: Sql, userId: string): Promise<Set<string>> {
+  const rows = await sql<{ job_id: string }[]>`select job_id from matches where user_id = ${userId} and shown_at is not null`;
+  return new Set(rows.map((r) => r.job_id));
+}
+
+export async function recordShown(sql: Sql, userId: string, items: MatchResult[], now = new Date()): Promise<void> {
+  for (const m of items) {
+    await sql`insert into matches ${sql({
+      user_id: userId, job_id: m.jobId, score: m.score, eligible: m.eligible,
+      blockers: m.blockers, missing: m.missing, unproven: m.unproven, shown_at: now,
+    })} on conflict (user_id, job_id) do update set shown_at = excluded.shown_at, score = excluded.score`;
+  }
+}
+
+export async function setDecision(sql: Sql, userId: string, jobId: string, decision: "apply" | "skip" | "save", reason?: string): Promise<boolean> {
+  const r = await sql`update matches set decision = ${decision}, skip_reason = ${reason ?? null}
+    where user_id = ${userId} and job_id = ${jobId}`;
+  return r.count === 1;
+}

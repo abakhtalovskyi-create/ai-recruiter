@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { logout, uploadCv } from "../actions";
 import { requireUser } from "@/lib/auth";
+import { linkToken } from "@air/db";
 import { sql } from "@/lib/db";
 
 const ERR: Record<string, string> = {
@@ -16,6 +17,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const [last] = await sql`select file_name, status, created_at from cv_uploads where user_id = ${user.id} order by created_at desc limit 1`;
   const [facts] = await sql<{ n: number; ok: number }[]>`select count(*)::int as n, count(*) filter (where confirmed)::int as ok from facts where user_id = ${user.id}`;
   const hasProfile = (facts?.n ?? 0) > 0;
+  const [tgRow] = await sql`select telegram_chat_id from profiles where user_id = ${user.id}`;
+  const bot = process.env.TELEGRAM_BOT_USERNAME, secret = process.env.TELEGRAM_LINK_SECRET;
+  const tgLink = bot && secret ? `https://t.me/${bot}?start=${linkToken(user.id, secret)}` : null;
 
   return (
     <>
@@ -47,6 +51,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <section className="card">
         <h2 style={{ marginTop: 0 }}>3. Діагностика</h2>
         {hasProfile ? <Link className="btn" href="/app/report">Відкрити звіт</Link> : <p className="muted">Спершу резюме і профіль.</p>}
+      </section>
+
+      <section className="card">
+        <h2 style={{ marginTop: 0 }}>4. Вакансії щоранку в Telegram</h2>
+        {tgRow?.telegram_chat_id
+          ? <p>Підключено. Щоранку о 9:00 бот надсилає кілька нових вакансій під тебе. Вимкнути: команда /stop у боті.</p>
+          : !hasProfile ? <p className="muted">Після підтвердження фактів.</p>
+          : tgLink ? <a className="btn" href={tgLink}>Підключити Telegram</a>
+          : <p className="muted">Скоро.</p>}
       </section>
 
       <form action={logout}><button className="btn ghost" type="submit">Вийти</button></form>

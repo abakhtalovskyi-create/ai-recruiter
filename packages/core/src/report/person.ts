@@ -36,7 +36,7 @@ const SKILL_NAMES: Record<string, string> = {
   distributed: "Distributed systems", testing: "Автотести", fastapi: "FastAPI", typescript: "TypeScript", javascript: "JavaScript",
   mysql: "MySQL", bigquery: "BigQuery", graphql: "GraphQL", mongodb: "MongoDB", kubernetes: "Kubernetes", csharp: "C#", cpp: "C++", ios: "iOS",
 };
-const skill = (k: string) => SKILL_NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
+export const skillName = (k: string): string => SKILL_NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
 const money = (yearly: number) => `$${Math.round(yearly / 12).toLocaleString("en-US")}`;
 
 const RESPONSE: Record<string, string> = {
@@ -69,7 +69,7 @@ export function personReport(
     for (const b of d.best) {
       const s = b.job.signals;
       const resp = s?.responseActivity ? RESPONSE[s.responseActivity] ?? s.responseActivity : "немає даних";
-      const missing = b.match.missing.map(skill).join(", ") || "нічого";
+      const missing = b.match.missing.map(skillName).join(", ") || "нічого";
       L.push(`| [${b.job.title.replace(/\|/g, "/")}](${b.job.url}) | ${b.job.company.replace(/\|/g, "/")} | ${b.match.score} | ${resp} | ${s?.applicationsTotal ?? "немає даних"} | ${missing} |`);
     }
     L.push("");
@@ -78,10 +78,10 @@ export function personReport(
     L.push("## Що найбільше розширить вибір", "");
     for (const x of w) L.push(`- **${x.label}**: плюс ${x.extraJobs} вакансій за місяць.`);
     if (d.topGaps.length) {
-      L.push(`- Навички, яких найчастіше просять і яких немає в резюме: ${d.topGaps.map((g) => `${skill(g.skill)} (${g.jobs})`).join(", ")}. Якщо щось із цього в тебе є, додамо в резюме з прикладом.`);
+      L.push(`- Навички, яких найчастіше просять і яких немає в резюме: ${d.topGaps.map((g) => `${skillName(g.skill)} (${g.jobs})`).join(", ")}. Якщо щось із цього в тебе є, додамо в резюме з прикладом.`);
     }
     if (d.proveNext.length) {
-      L.push(`- Навички, які є в резюме лише списком, без прикладу: ${d.proveNext.map((g) => `${skill(g.skill)} (${g.jobs})`).join(", ")}. Один рядок з реальним результатом для кожної підніме відповідність.`);
+      L.push(`- Навички, які є в резюме лише списком, без прикладу: ${d.proveNext.map((g) => `${skillName(g.skill)} (${g.jobs})`).join(", ")}. Один рядок з реальним результатом для кожної підніме відповідність.`);
     }
     L.push("");
   }
