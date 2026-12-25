@@ -1,0 +1,74 @@
+import { type Fetch, djinni, dou, parseDjinniDetail } from "@air/core";
+import { type Sql, activeQueries, closeStale, finishRun, jobsNeedingDetails, saveDetail, saveJobs, startRun } from "@air/db";
+
+export interface TaskOpts {
+  fetch: Fetch;
+  /** Pause between requests to one site; be a polite crawler. */
+  delayMs?: number;
+  now?: () => Date;
+  log?: (...a: unknown[]) => void;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Djinni list pages for every active keyword, then close jobs unseen for 3 days. */
+export async function crawlDjinni(sql: Sql, o: TaskOpts): Promise<{ seen: number; inserted: number; closed: number; failed: string[] }> {
+  const now = o.now ?? (() => new Date()), log = o.log ?? (() => {}), delay = o.delayMs ?? 1200;
+  const out = { seen: 0, inserted: 0, closed: 0, failed: [] as string[] };
+  for (const q of await activeQueries(sql, "djinni")) {
+    const run = await startRun(sql, "djinni", q.query);
+    try {
+      const jobs = await djinni({ primaryKeyword: q.query, pages: q.pages, delayMs: delay }, o.fetch);
+      const r = await saveJobs(sql, jobs, now());
+      await finishRun(sql, run, r);
+      out.seen += r.seen; out.inserted += r.inserted;
+      log("djinni", q.query, r);
+    } catch (e) {
+      await finishRun(sql, run, { error: String(e) });
+      out.failed.push(q.query);
+      log("djinni fail", q.query, String(e));
+    }
+    await sleep(delay);
+  }
+  // Don't close anything if the whole crawl failed (site down, blocked): absence means nothing then.
+  if (out.seen > 0) out.closed = await closeStale(sql, "djinni", 3, now());
+  return out;
+}
+
+/** Job pages for views, applications and recruiter response activity. */
+export async function enrichDjinni(sql: Sql, o: TaskOpts & { limit?: number }): Promise<{ done: number; failed: number }> {
+  const now = o.now ?? (() => new Date()), delay = o.delayMs ?? 1000;
+  let done = 0, failed = 0;
+  for (const j of await jobsNeedingDetails(sql, o.limit ?? 300, 24, now())) {
+    try {
+      const r = await o.fetch(j.url);
+      if (r.status === 404 || r.status === 410) { await sql`update jobs set closed_at = ${now()} where id = ${j.id}`; continue; }
+      if (!r.ok) { failed++; continue; }
+      await saveDetail(sql, j.id, parseDjinniDetail(await r.text(), now()), now());
+      done++;
+    } catch { failed++; }
+    await sleep(delay);
+  }
+  o.log?.("djinni details", { done, failed });
+  return { done, failed };
+}
+
+/**
+ * DOU RSS. DOU's terms forbid automated collection without consent, so this
+ * only runs when DOU_ENABLED=1 (research, or after an agreement with DOU).
+ */
+export async function crawlDou(sql: Sql, o: TaskOpts): Promise<{ seen: number; inserted: number }> {
+  const now = o.now ?? (() => new Date());
+  const out = { seen: 0, inserted: 0 };
+  for (const q of await activeQueries(sql, "dou")) {
+    const run = await startRun(sql, "dou", q.query);
+    try {
+      const r = await saveJobs(sql, await dou({ category: q.query }, o.fetch), now());
+      await finishRun(sql, run, r);
+      out.seen += r.seen; out.inserted += r.inserted;
+    } catch (e) { await finishRun(sql, run, { error: String(e) }); }
+    await sleep(o.delayMs ?? 1200);
+  }
+  if (out.seen > 0) await closeStale(sql, "dou", 3, now());
+  return out;
+}

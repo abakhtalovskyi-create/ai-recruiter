@@ -1,0 +1,106 @@
+import { readFileSync } from "node:fs";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type CvExtraction, parseDjinniList, toProfile } from "@air/core";
+import {
+  type Sql, closeStale, confirmFacts, deleteUserData, ensureProfile, jobsNeedingDetails,
+  loadProfile, migrate, openJobs, saveDetail, saveJobs, saveProfile,
+} from "../src/index.js";
+
+// Needs a Postgres with pgvector. CI and local: postgres://postgres:postgres@localhost:5432/postgres
+const ADMIN = process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres";
+const name = `air_test_${process.pid}_${Date.now()}`;
+let admin: Sql, sql: Sql;
+
+beforeAll(async () => {
+  admin = postgres(ADMIN, { max: 1, onnotice: () => {} });
+  await admin.unsafe(`create database ${name}`);
+  const u = new URL(ADMIN); u.pathname = `/${name}`;
+  sql = postgres(u.toString(), { max: 2, onnotice: () => {} });
+  await migrate(sql, { authStub: true });
+});
+afterAll(async () => {
+  await sql?.end();
+  await admin?.unsafe(`drop database if exists ${name} with (force)`);
+  await admin?.end();
+});
+
+const fixture = (f: string) => readFileSync(new URL(`../../core/test/fixtures/${f}`, import.meta.url), "utf8");
+
+describe("migrations", () => {
+  it("are idempotent", async () => {
+    expect(await migrate(sql, { authStub: true })).toEqual([]);
+    const q = await sql`select count(*)::int as n from crawl_queries where source = 'djinni'`;
+    expect(q[0]!.n).toBeGreaterThan(10);
+  });
+});
+
+describe("jobs store", () => {
+  const t0 = new Date("2026-12-20T06:00:00Z");
+  const jobs = parseDjinniList(fixture("djinni-list.html"));
+
+  it("inserts once, then refreshes", async () => {
+    const a = await saveJobs(sql, jobs, t0);
+    expect(a.inserted).toBe(jobs.length);
+    const b = await saveJobs(sql, jobs, new Date(t0.getTime() + 86_400_000));
+    expect(b.inserted).toBe(0);
+    const [r] = await sql`select first_seen_at, last_seen_at from jobs where id = ${jobs[0]!.id}`;
+    expect(r!.last_seen_at.getTime()).toBeGreaterThan(r!.first_seen_at.getTime());
+  });
+
+  it("flags a new id with the same company and title as a repost", async () => {
+    const j = jobs[0]!;
+    const copy = { ...j, id: `${j.id}-again`, externalId: `${j.externalId}-again` };
+    const r = await saveJobs(sql, [copy], new Date(t0.getTime() + 2 * 86_400_000));
+    expect(r.reposts).toBe(1);
+    const [row] = await sql`select repost_of, ghost_signals from jobs where id = ${copy.id}`;
+    expect(row!.repost_of).toBe(j.id);
+    expect(JSON.stringify(row!.ghost_signals)).toContain("repost");
+  });
+
+  it("stores detail stats as signals plus a snapshot", async () => {
+    const need = await jobsNeedingDetails(sql, 100, 24, t0);
+    expect(need.length).toBeGreaterThan(0);
+    await saveDetail(sql, need[0]!.id, { views30d: 400, applications30d: 70, responseActivity: "Low", publishedAt: "2026-12-01T00:00:00Z" }, t0);
+    const [j] = await sql`select signals, published_at from jobs where id = ${need[0]!.id}`;
+    expect(j!.signals.applications30d).toBe(70);
+    const s = await sql`select * from job_snapshots where job_id = ${need[0]!.id}`;
+    expect(s).toHaveLength(1);
+    expect((await jobsNeedingDetails(sql, 100, 24, t0)).map((x) => x.id)).not.toContain(need[0]!.id);
+  });
+
+  it("returns one open job per company+title and closes stale ones", async () => {
+    const now = new Date(t0.getTime() + 2 * 86_400_000);
+    const open = await openJobs(sql, { now });
+    expect(open.length).toBe(jobs.length); // the repost collapses into its original
+    expect(open[0]!.firstSeenAt).toBeDefined();
+    const closed = await closeStale(sql, "djinni", 1, new Date(t0.getTime() + 4 * 86_400_000));
+    expect(closed).toBe(jobs.length + 1);
+    expect(await openJobs(sql, { now })).toHaveLength(0);
+  });
+});
+
+describe("profile store", () => {
+  const uid = "6f1d2c3b-4a59-4e6f-8a7b-9c0d1e2f3a4b";
+  const x = JSON.parse(readFileSync(new URL("../../../scripts/concierge/sample/extraction.json", import.meta.url), "utf8")) as CvExtraction;
+
+  it("saves, loads and confirms an extracted CV", async () => {
+    await sql`insert into auth.users (id) values (${uid})`;
+    await ensureProfile(sql, uid, "Олена");
+    const saved = await saveProfile(sql, toProfile(uid, x, { workAuthorization: ["UA"], workplaces: ["remote"] }));
+    const back = await loadProfile(sql, uid);
+    expect(back!.facts).toHaveLength(x.facts.length);
+    expect(back!.facts.every((f) => !f.confirmed)).toBe(true);
+    const proven = back!.skills.find((s) => s.proof.length)!;
+    expect(saved.facts.map((f) => f.id)).toContain(proven.proof[0]);
+    const n = await confirmFacts(sql, uid, back!.facts.slice(0, 2).map((f) => f.id));
+    expect(n).toBe(2);
+    expect((await loadProfile(sql, uid))!.facts.filter((f) => f.confirmed)).toHaveLength(2);
+  });
+
+  it("deletes everything on request", async () => {
+    await deleteUserData(sql, uid);
+    expect(await loadProfile(sql, uid)).toBeUndefined();
+    expect((await sql`select count(*)::int as n from facts where user_id = ${uid}`)[0]!.n).toBe(0);
+  });
+});
