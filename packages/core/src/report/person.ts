@@ -1,3 +1,4 @@
+import { levelSection, levelView } from "./level.js";
 import { diagnose, type Diagnostic } from "../score/diagnostic.js";
 import { match } from "../score/match.js";
 import type { Job, ProofProfile, Workplace } from "../types.js";
@@ -74,6 +75,7 @@ export function personReport(
     }
     L.push("");
   }
+  L.push(...levelSection(levelView(p, jobs, opts.now, d.windowDays)));
   if (w.length || d.topGaps.length || d.proveNext.length) {
     L.push("## Що найбільше розширить вибір", "");
     for (const x of w) L.push(`- **${x.label}**: плюс ${x.extraJobs} вакансій за місяць.`);

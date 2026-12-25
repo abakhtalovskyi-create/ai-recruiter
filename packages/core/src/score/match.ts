@@ -43,7 +43,7 @@ const FAMILIES: [string, RegExp][] = [
 ];
 const families = (s: string) => new Set(FAMILIES.filter(([, re]) => re.test(s)).map(([f]) => f));
 
-function titleFits(profile: ProofProfile, job: Job): boolean {
+export function titleFits(profile: ProofProfile, job: Job): boolean {
   const t = normalise(job.title);
   const jobFam = families(t);
   const targetFam = new Set(profile.targetRoles.flatMap((r) => [...families(normalise(r))]));
