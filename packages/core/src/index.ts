@@ -12,3 +12,4 @@ export * from "./llm/cv-schema.js";
 export * from "./digest.js";
 export * from "./report/level.js";
 export * from "./score/feedback.js";
+export * from "./llm/tailor-schema.js";

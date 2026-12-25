@@ -19,7 +19,7 @@ export default async function Report() {
   // Only confirmed facts count as proof of a skill.
   const confirmed = new Set(p.facts.filter((f) => f.confirmed).map((f) => f.id));
   const profile = { ...p, skills: p.skills.map((s) => ({ ...s, proof: s.proof.filter((id) => confirmed.has(id)) })) };
-  const { markdown } = personReport(profile, jobs, { now, questions: x?.extraction?.gaps_to_ask });
+  const { markdown, diagnostic } = personReport(profile, jobs, { now, questions: x?.extraction?.gaps_to_ask });
   const html = renderMarkdown(markdown);
 
   return (
@@ -27,6 +27,15 @@ export default async function Report() {
       <p className="muted">Вакансії оновлюємо двічі на день, звіт рахується щоразу заново.</p>
       {/* renderMarkdown escapes any HTML that came in with job data */}
       <article className="report" dangerouslySetInnerHTML={{ __html: html }} />
+      {diagnostic.best.length > 0 && (
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>Скласти відгук</h2>
+          <p className="muted">Текст лише з твоїх підтверджених фактів, під конкретну вакансію.</p>
+          <ul>{diagnostic.best.map((b) => (
+            <li key={b.job.id}><Link href={`/app/jobs/${encodeURIComponent(b.job.id)}`}>{b.job.title}</Link> · {b.job.company}</li>
+          ))}</ul>
+        </section>
+      )}
       <p><Link href="/app/profile">Змінити профіль</Link></p>
     </>
   );

@@ -78,7 +78,8 @@ it("records Apply / Not for me", async () => {
   await handleUpdate(ctx(), { update_id: 3, callback_query: { id: "q", data: "a:djinni:djinni:100", message: { message_id: 9, chat: { id: 555 } } } });
   const [m] = await sql`select decision from matches where user_id = ${uid} and job_id = 'djinni:djinni:100'`;
   expect(m!.decision).toBe("apply");
-  expect(sent.map((s) => s.method)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup"]);
+  expect(sent.map((s) => s.method)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+  expect(sent[2]!.params.text).toContain("/app/jobs/djinni%3Adjinni%3A100");
 });
 
 it("ignores unlinked chats, asks why on skip, and /stop unlinks", async () => {

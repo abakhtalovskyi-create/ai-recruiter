@@ -104,3 +104,36 @@ export async function deleteMe(form: FormData): Promise<void> {
   await signOut();
   redirect("/?deleted=1");
 }
+
+const STATUSES = ["submitted", "viewed", "screen", "interview", "final", "offer", "rejected", "ghosted", "withdrawn"] as const;
+
+export async function generateDraft(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const jobId = String(form.get("job") ?? "");
+  const [row] = await sql`select * from jobs where id = ${jobId}`;
+  const p = await loadProfile(sql, user.id);
+  if (!row || !p) redirect("/app");
+  const { makeDraft, confirmedOnly } = await import("@/lib/draft");
+  const { rowToJob, saveDraft } = await import("@air/db");
+  await saveDraft(sql, user.id, jobId, await makeDraft(confirmedOnly(p), rowToJob(row as never)));
+  redirect(`/app/jobs/${encodeURIComponent(jobId)}`);
+}
+
+export async function applied(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const jobId = String(form.get("job") ?? "");
+  const [row] = await sql<{ source: string }[]>`select source from jobs where id = ${jobId}`;
+  if (!row) redirect("/app");
+  const { markApplied } = await import("@air/db");
+  await markApplied(sql, user.id, jobId, row.source === "djinni" ? "djinni" : row.source === "jooble" ? "jooble" : "manual");
+  redirect("/app/applications");
+}
+
+export async function changeStatus(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const status = String(form.get("status") ?? "");
+  if (!(STATUSES as readonly string[]).includes(status)) redirect("/app/applications");
+  const { setStatus } = await import("@air/db");
+  await setStatus(sql, user.id, String(form.get("app") ?? ""), status as (typeof STATUSES)[number]);
+  redirect("/app/applications");
+}

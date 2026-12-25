@@ -23,6 +23,7 @@ export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
       await setDecision(ctx.sql, userId, pick[2]!, "apply");
       await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Записав. Удачі з відгуком!" });
       await mark("✅ Подаюсь");
+      await ctx.tg("sendMessage", { chat_id: chatId, text: `Текст відгуку з твоїх фактів і кнопка «Я подався» тут: ${ctx.appUrl}/app/jobs/${encodeURIComponent(pick[2]!)}` });
     } else if (pick) {
       await setDecision(ctx.sql, userId, pick[2]!, "skip");
       await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Що не так? Так наступні добірки будуть точнішими." });

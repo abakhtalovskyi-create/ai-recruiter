@@ -104,3 +104,29 @@ describe("profile store", () => {
     expect((await sql`select count(*)::int as n from facts where user_id = ${uid}`)[0]!.n).toBe(0);
   });
 });
+
+describe("applications", () => {
+  const uid = "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d";
+  const now = new Date("2026-12-25T10:00:00Z");
+  it("drafts, applies, reminds, and counts the funnel", async () => {
+    const { saveDraft, markApplied, setStatus, listApplications, dueReminders, markGhosted, funnel, linkTelegram } = await import("../src/index.js");
+    await sql`insert into auth.users (id) values (${uid})`;
+    await ensureProfile(sql, uid);
+    await linkTelegram(sql, uid, 777);
+    const [j1, j2] = parseDjinniList(fixture("djinni-list.html"));
+    await saveJobs(sql, [j1!, j2!], now);
+    await saveDraft(sql, uid, j1!.id, { language: "uk", headline: "h", cvLines: [{ text: "a", factIds: [] }], message: [], dropped: [], source: "template" });
+    const a1 = await markApplied(sql, uid, j1!.id, "djinni", now);
+    expect(await markApplied(sql, uid, j1!.id, "djinni", now)).toBe(a1); // idempotent
+    await markApplied(sql, uid, j2!.id, "djinni", now);
+    expect(await dueReminders(sql, new Date(now.getTime() + 6 * 86_400_000))).toHaveLength(0);
+    const due = await dueReminders(sql, new Date(now.getTime() + 8 * 86_400_000));
+    expect(due.map((d) => d.chatId)).toEqual([777, 777]);
+    await setStatus(sql, uid, a1, "interview", new Date(now.getTime() + 9 * 86_400_000));
+    expect(await markGhosted(sql, new Date(now.getTime() + 30 * 86_400_000))).toBe(1);
+    const list = await listApplications(sql, uid);
+    expect(list.map((a) => a.status).sort()).toEqual(["ghosted", "interview"]);
+    expect(await funnel(sql, uid, new Date(now.getTime() - 86_400_000), new Date(now.getTime() + 86_400_000)))
+      .toEqual({ applied: 2, answered: 1, interviews: 1, offers: 0, rejected: 0, ghosted: 1 });
+  });
+});
