@@ -4,6 +4,7 @@ import { greenhouse } from "./greenhouse.js";
 import { lever } from "./lever.js";
 export * from "./djinni.js";
 export * from "./dou.js";
+export * from "./jooble.js";
 import type { Job, Source } from "../types.js";
 
 export const adapters: Record<"greenhouse" | "lever" | "ashby", Adapter> = { greenhouse, lever, ashby };

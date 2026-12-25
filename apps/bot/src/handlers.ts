@@ -1,6 +1,7 @@
 import { type Sql, linkTelegram, readLinkToken, setDecision, unlinkTelegram, userByChat } from "@air/db";
+import { SKIP_REASONS, type SkipReason } from "@air/core";
 import type { Call, Update } from "./api.js";
-import { sendDigest } from "./digest.js";
+import { reasonKeyboard, sendDigest } from "./digest.js";
 
 export interface BotCtx { sql: Sql; tg: Call; secret: string; appUrl: string; now?: () => Date }
 
@@ -11,16 +12,27 @@ export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
   const now = ctx.now?.() ?? new Date();
   if (u.callback_query) {
     const q = u.callback_query, chatId = q.message?.chat.id;
-    const m = /^([as]):(.+)$/.exec(q.data ?? "");
     const userId = chatId != null ? await userByChat(ctx.sql, chatId) : undefined;
-    if (!m || !userId || !q.message) { await ctx.tg("answerCallbackQuery", { callback_query_id: q.id }); return; }
-    const apply = m[1] === "a";
-    await setDecision(ctx.sql, userId, m[2]!, apply ? "apply" : "skip");
-    await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: apply ? "Записав. Удачі з відгуком!" : "Зрозумів, такого менше." });
-    await ctx.tg("editMessageReplyMarkup", {
-      chat_id: chatId, message_id: q.message.message_id,
-      reply_markup: { inline_keyboard: [[{ text: apply ? "✅ Подаюсь" : "✖️ Не те", callback_data: "noop" }]] },
+    const data = q.data ?? "";
+    const pick = /^([as]):(.+)$/.exec(data), why = /^r:([a-z]+):(.+)$/.exec(data);
+    if (!userId || !q.message || (!pick && !why)) { await ctx.tg("answerCallbackQuery", { callback_query_id: q.id }); return; }
+    const mark = (text: string) => ctx.tg("editMessageReplyMarkup", {
+      chat_id: chatId, message_id: q.message!.message_id, reply_markup: { inline_keyboard: [[{ text, callback_data: "noop" }]] },
     });
+    if (pick?.[1] === "a") {
+      await setDecision(ctx.sql, userId, pick[2]!, "apply");
+      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Записав. Удачі з відгуком!" });
+      await mark("✅ Подаюсь");
+    } else if (pick) {
+      await setDecision(ctx.sql, userId, pick[2]!, "skip");
+      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Що не так? Так наступні добірки будуть точнішими." });
+      await ctx.tg("editMessageReplyMarkup", { chat_id: chatId, message_id: q.message.message_id, reply_markup: reasonKeyboard(pick[2]!) });
+    } else if (why) {
+      const code = why[1]! in SKIP_REASONS ? (why[1] as SkipReason) : "other";
+      await setDecision(ctx.sql, userId, why[2]!, "skip", code);
+      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Дякую, врахую." });
+      await mark(`✖️ ${SKIP_REASONS[code]}`);
+    }
     return;
   }
 

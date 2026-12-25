@@ -63,3 +63,11 @@ it("does not close jobs when the whole crawl fails", async () => {
   expect(r.closed).toBe(0);
   expect((await sql`select count(*)::int as n from jobs where closed_at is null`)[0]!.n).toBeGreaterThan(0);
 });
+
+it("crawls Jooble with the partner key", async () => {
+  const { crawlJooble } = await import("../src/tasks.js");
+  await sql`update crawl_queries set active = (query = 'python developer') where source = 'jooble'`;
+  const body = JSON.parse(raw("jooble-ua.json"));
+  const r = await crawlJooble(sql, { fetch: site(), key: "K", delayMs: 0, now: () => t0, post: async (_u, b) => ({ ok: true, status: 200, json: async () => ((b as { page: string }).page === "1" ? body : { jobs: [] }) }) });
+  expect(r.inserted).toBe(2);
+});

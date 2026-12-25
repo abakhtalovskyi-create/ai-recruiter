@@ -81,10 +81,15 @@ it("records Apply / Not for me", async () => {
   expect(sent.map((s) => s.method)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup"]);
 });
 
-it("ignores callbacks from chats that aren't linked, and /stop unlinks", async () => {
+it("ignores unlinked chats, asks why on skip, and /stop unlinks", async () => {
   sent.length = 0;
   await handleUpdate(ctx(), { update_id: 4, callback_query: { id: "q2", data: "s:djinni:djinni:101", message: { message_id: 9, chat: { id: 999 } } } });
   expect((await sql`select decision from matches where job_id = 'djinni:djinni:101'`)[0]!.decision).toBeNull();
+  // From the linked chat: skip asks why, the reason is saved.
+  await handleUpdate(ctx(), { update_id: 41, callback_query: { id: "q3", data: "s:djinni:djinni:101", message: { message_id: 10, chat: { id: 555 } } } });
+  await handleUpdate(ctx(), { update_id: 42, callback_query: { id: "q4", data: "r:company:djinni:djinni:101", message: { message_id: 10, chat: { id: 555 } } } });
+  const [m] = await sql`select decision, skip_reason from matches where job_id = 'djinni:djinni:101'`;
+  expect([m!.decision, m!.skip_reason]).toEqual(["skip", "company"]);
   await handleUpdate(ctx(), { update_id: 5, message: { message_id: 3, chat: { id: 555, type: "private" }, text: "/stop" } });
   expect((await sql`select telegram_chat_id from profiles where user_id = ${uid}`)[0]!.telegram_chat_id).toBeNull();
 });

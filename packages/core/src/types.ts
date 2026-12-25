@@ -1,5 +1,5 @@
 /** Normalised vacancy, whatever ATS it came from. */
-export type Source = "greenhouse" | "lever" | "ashby" | "djinni" | "dou";
+export type Source = "greenhouse" | "lever" | "ashby" | "djinni" | "dou" | "jooble";
 
 export type Workplace = "remote" | "hybrid" | "onsite" | "unknown";
 

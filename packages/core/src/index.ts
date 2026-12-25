@@ -11,3 +11,4 @@ export * from "./report/person.js";
 export * from "./llm/cv-schema.js";
 export * from "./digest.js";
 export * from "./report/level.js";
+export * from "./score/feedback.js";

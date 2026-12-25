@@ -143,7 +143,7 @@ export async function finishRun(sql: Sql, id: number, r: Partial<SaveResult> & {
     closed = ${r.closed ?? 0}, error = ${r.error ?? null} where id = ${id}`;
 }
 
-export async function activeQueries(sql: Sql, source: "djinni" | "dou"): Promise<{ query: string; pages: number }[]> {
+export async function activeQueries(sql: Sql, source: "djinni" | "dou" | "jooble"): Promise<{ query: string; pages: number }[]> {
   return sql<{ query: string; pages: number }[]>`select query, pages from crawl_queries where source = ${source} and active order by query`;
 }
 

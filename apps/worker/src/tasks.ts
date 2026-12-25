@@ -1,4 +1,4 @@
-import { type Fetch, djinni, dou, parseDjinniDetail } from "@air/core";
+import { type Fetch, type Post, djinni, dou, jooble, parseDjinniDetail } from "@air/core";
 import { type Sql, activeQueries, closeStale, finishRun, jobsNeedingDetails, saveDetail, saveJobs, startRun } from "@air/db";
 
 export interface TaskOpts {
@@ -70,5 +70,25 @@ export async function crawlDou(sql: Sql, o: TaskOpts): Promise<{ seen: number; i
     await sleep(o.delayMs ?? 1200);
   }
   if (out.seen > 0) await closeStale(sql, "dou", 3, now());
+  return out;
+}
+
+/** Jooble's partner API: only with JOOBLE_API_KEY. Covers design, marketing, support, sales. */
+export async function crawlJooble(sql: Sql, o: TaskOpts & { key: string; post?: Post }): Promise<{ seen: number; inserted: number }> {
+  const now = o.now ?? (() => new Date());
+  const post: Post = o.post ?? ((url, body) => fetch(url, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+  }));
+  const out = { seen: 0, inserted: 0 };
+  for (const q of await activeQueries(sql, "jooble")) {
+    const run = await startRun(sql, "jooble", q.query);
+    try {
+      const r = await saveJobs(sql, await jooble({ keywords: q.query, pages: q.pages, key: o.key }, post), now());
+      await finishRun(sql, run, r);
+      out.seen += r.seen; out.inserted += r.inserted;
+    } catch (e) { await finishRun(sql, run, { error: String(e) }); o.log?.("jooble fail", q.query, String(e)); }
+    await sleep(o.delayMs ?? 1000);
+  }
+  if (out.seen > 0) await closeStale(sql, "jooble", 5, now());
   return out;
 }

@@ -43,3 +43,22 @@ describe("daily digest", () => {
     expect(digestIntro(3)).toMatch(/3 вакансії/);
   });
 });
+
+import { learnPreferences, preferenceAdjust } from "../src/index.js";
+
+describe("learning from decisions", () => {
+  const prefs = learnPreferences([
+    { job: { company: "Evil Corp", title: "Python Developer", workplace: "remote" }, decision: "skip", reason: "company" },
+    { job: { company: "A", title: "Senior Python Developer", workplace: "remote" }, decision: "skip", reason: "level" },
+    { job: { company: "B", title: "Python Data Engineer", workplace: "remote" }, decision: "skip", reason: "role" },
+    { job: { company: "C", title: "Backend Python Developer", workplace: "remote" }, decision: "apply" },
+  ]);
+  it("never shows a skipped company again", () => {
+    expect(preferenceAdjust(prefs, { company: "evil corp", title: "Python Developer" })).toBeNull();
+    expect(pickDigest(p, [job("1", { company: "Evil Corp" }), job("2")], { now, shown: new Set(), prefs }).map((x) => x.job.id)).toEqual(["2"]);
+  });
+  it("pushes down skipped levels and role words, pulls up applied ones", () => {
+    expect(preferenceAdjust(prefs, { company: "X", title: "Senior Python Developer" })!).toBeLessThan(preferenceAdjust(prefs, { company: "X", title: "Backend Python Developer" })!);
+    expect(preferenceAdjust(prefs, { company: "X", title: "Data Engineer" })!).toBeLessThan(0);
+  });
+});

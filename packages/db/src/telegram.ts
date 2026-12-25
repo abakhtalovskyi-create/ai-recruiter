@@ -69,3 +69,11 @@ export async function setDecision(sql: Sql, userId: string, jobId: string, decis
     where user_id = ${userId} and job_id = ${jobId}`;
   return r.count === 1;
 }
+
+/** Past decisions with the job's title and company, for learning preferences. */
+export async function decisionsFor(sql: Sql, userId: string): Promise<import("@air/core").Decision[]> {
+  const rows = await sql<{ company: string; title: string; workplace: string; decision: "apply" | "skip" | "save"; skip_reason: string | null }[]>`
+    select j.company, j.title, j.workplace, m.decision, m.skip_reason from matches m join jobs j on j.id = m.job_id
+    where m.user_id = ${userId} and m.decision is not null`;
+  return rows.map((r) => ({ job: { company: r.company, title: r.title, workplace: r.workplace as never }, decision: r.decision, reason: r.skip_reason }));
+}
