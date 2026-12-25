@@ -130,3 +130,28 @@ describe("applications", () => {
       .toEqual({ applied: 2, answered: 1, interviews: 1, offers: 0, rejected: 0, ghosted: 1 });
   });
 });
+
+describe("payments", () => {
+  const uid = "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e";
+  const cfg = { account: "test_merch", secret: "flk3409refn54t54t*FNJRET", domain: "example.test", serviceUrl: "https://example.test/api/pay/wayforpay", returnUrl: "https://example.test/app" };
+  it("creates a signed order, accepts only a valid callback, extends access once", async () => {
+    const { createOrder, verifyCallback, applyCallback, accessUntil, callbackAnswer } = await import("../src/index.js");
+    const { createHmac } = await import("node:crypto");
+    await sql`insert into auth.users (id) values (${uid})`;
+    await ensureProfile(sql, uid);
+    const now = new Date("2026-12-25T12:00:00Z");
+    const f = await createOrder(sql, cfg, uid, "copilot_month", now);
+    const expect1 = createHmac("md5", cfg.secret).update(`test_merch;example.test;${f.orderReference};${f.orderDate};399;UAH;AI-рекрутер, місяць;1;399`).digest("hex");
+    expect(f.merchantSignature).toBe(expect1);
+    const sign = (c: Record<string, unknown>) => createHmac("md5", cfg.secret).update([c.merchantAccount, c.orderReference, c.amount, c.currency, c.authCode, c.cardPan, c.transactionStatus, c.reasonCode].join(";")).digest("hex");
+    const cb = { merchantAccount: "test_merch", orderReference: String(f.orderReference), amount: 399, currency: "UAH", authCode: "541963", cardPan: "41****8217", transactionStatus: "Approved", reasonCode: 1100, merchantSignature: "" };
+    cb.merchantSignature = sign(cb);
+    expect(verifyCallback(cfg, cb)).toBe(true);
+    expect(verifyCallback(cfg, { ...cb, amount: 1 })).toBe(false);
+    expect(await applyCallback(sql, { ...cb, amount: 1 }, now)).toBe("ignored");
+    expect(await applyCallback(sql, cb, now)).toBe("approved");
+    expect(await applyCallback(sql, cb, now)).toBe("approved");
+    expect((await accessUntil(sql, uid))!.toISOString()).toBe("2027-01-24T12:00:00.000Z");
+    expect(callbackAnswer(cfg.secret, cb.orderReference, now).status).toBe("accept");
+  });
+});

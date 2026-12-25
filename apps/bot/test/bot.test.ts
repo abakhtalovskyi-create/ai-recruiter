@@ -94,3 +94,16 @@ it("ignores unlinked chats, asks why on skip, and /stop unlinks", async () => {
   await handleUpdate(ctx(), { update_id: 5, message: { message_id: 3, chat: { id: 555, type: "private" }, text: "/stop" } });
   expect((await sql`select telegram_chat_id from profiles where user_id = ${uid}`)[0]!.telegram_chat_id).toBeNull();
 });
+
+it("nudges about a silent application and takes the status from a button", async () => {
+  const { markApplied } = await import("@air/db");
+  const { sendReminders } = await import("../src/reminders.js");
+  await handleUpdate(ctx(), { update_id: 6, message: { message_id: 4, chat: { id: 555, type: "private" }, text: `/start ${linkToken(uid, secret)}` } });
+  const appId = await markApplied(sql, uid, "djinni:djinni:100", "djinni", now);
+  sent.length = 0;
+  const r = await sendReminders(sql, tg, new Date(now.getTime() + 8 * 86_400_000));
+  expect(r.sent).toBe(1);
+  expect(sent[0]!.params.text).toMatch(/8 дн\. тому/);
+  await handleUpdate({ ...ctx(), now: () => new Date(now.getTime() + 8 * 86_400_000) }, { update_id: 7, callback_query: { id: "q9", data: `st:interview:${appId}`, message: { message_id: 11, chat: { id: 555 } } } });
+  expect((await sql`select status from applications where id = ${appId}`)[0]!.status).toBe("interview");
+});

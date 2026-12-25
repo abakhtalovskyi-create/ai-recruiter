@@ -1,5 +1,5 @@
 import { type DigestItem, SKIP_REASONS, digestCard, digestIntro, learnPreferences, pickDigest } from "@air/core";
-import { type Sql, decisionsFor, loadProfile, openJobs, recordShown, shownJobIds } from "@air/db";
+import { type Sql, decisionsFor, hasAccess, loadProfile, openJobs, recordShown, shownJobIds } from "@air/db";
 import type { Call, Keyboard } from "./api.js";
 
 export const reasonKeyboard = (jobId: string): Keyboard => ({
@@ -18,6 +18,10 @@ export const decisionKeyboard = (jobId: string): Keyboard => ({
 export async function sendDigest(sql: Sql, tg: Call, userId: string, chatId: number, now = new Date(), max = 7): Promise<DigestItem[]> {
   const p = await loadProfile(sql, userId);
   if (!p) return [];
+  if (!(await hasAccess(sql, userId, now))) {
+    await tg("sendMessage", { chat_id: chatId, text: `Безкоштовні 14 днів закінчилися. Продовжити щоденні добірки: ${process.env.APP_URL ?? ""}/app/billing` });
+    return [];
+  }
   const confirmed = new Set(p.facts.filter((f) => f.confirmed).map((f) => f.id));
   const profile = { ...p, skills: p.skills.map((s) => ({ ...s, proof: s.proof.filter((id) => confirmed.has(id)) })) };
   const items = pickDigest(profile, await openJobs(sql, { days: 30, now }), { now, shown: await shownJobIds(sql, userId), max, prefs: learnPreferences(await decisionsFor(sql, userId)) });

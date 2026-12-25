@@ -62,7 +62,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           : <p className="muted">Скоро.</p>}
       </section>
 
-      <p><Link href="/app/applications">Мої заявки</Link></p>
+      <p><Link href="/app/applications">Мої заявки</Link> · <Link href="/app/billing">Оплата</Link></p>
       <form action={logout}><button className="btn ghost" type="submit">Вийти</button></form>
     </>
   );

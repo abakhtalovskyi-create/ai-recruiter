@@ -113,6 +113,8 @@ export async function generateDraft(form: FormData): Promise<void> {
   const [row] = await sql`select * from jobs where id = ${jobId}`;
   const p = await loadProfile(sql, user.id);
   if (!row || !p) redirect("/app");
+  const { hasAccess } = await import("@air/db");
+  if (!(await hasAccess(sql, user.id))) redirect("/app/billing");
   const { makeDraft, confirmedOnly } = await import("@/lib/draft");
   const { rowToJob, saveDraft } = await import("@air/db");
   await saveDraft(sql, user.id, jobId, await makeDraft(confirmedOnly(p), rowToJob(row as never)));

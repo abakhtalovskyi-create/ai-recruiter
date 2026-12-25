@@ -1,4 +1,4 @@
-import { type Sql, linkTelegram, readLinkToken, setDecision, unlinkTelegram, userByChat } from "@air/db";
+import { type Sql, setStatus, linkTelegram, readLinkToken, setDecision, unlinkTelegram, userByChat } from "@air/db";
 import { SKIP_REASONS, type SkipReason } from "@air/core";
 import type { Call, Update } from "./api.js";
 import { reasonKeyboard, sendDigest } from "./digest.js";
@@ -15,6 +15,14 @@ export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
     const userId = chatId != null ? await userByChat(ctx.sql, chatId) : undefined;
     const data = q.data ?? "";
     const pick = /^([as]):(.+)$/.exec(data), why = /^r:([a-z]+):(.+)$/.exec(data);
+    const st = /^st:(screen|interview|rejected|submitted):([0-9a-f-]{36})$/.exec(data);
+    if (userId && q.message && st) {
+      await setStatus(ctx.sql, userId, st[2]!, st[1] as "screen" | "interview" | "rejected" | "submitted", now);
+      const ua = { screen: "Відповіли", interview: "Інтервʼю", rejected: "Відмова", submitted: "Поки тиша" }[st[1] as "screen"];
+      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: st[1] === "interview" ? "Вітаю! Підготую бриф до інтервʼю." : "Записав." });
+      await ctx.tg("editMessageReplyMarkup", { chat_id: chatId, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: ua, callback_data: "noop" }]] } });
+      return;
+    }
     if (!userId || !q.message || (!pick && !why)) { await ctx.tg("answerCallbackQuery", { callback_query_id: q.id }); return; }
     const mark = (text: string) => ctx.tg("editMessageReplyMarkup", {
       chat_id: chatId, message_id: q.message!.message_id, reply_markup: { inline_keyboard: [[{ text, callback_data: "noop" }]] },
