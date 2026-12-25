@@ -155,3 +155,13 @@ describe("payments", () => {
     expect(callbackAnswer(cfg.secret, cb.orderReference, now).status).toBe("accept");
   });
 });
+
+describe("data export", () => {
+  it("returns every table for one user only", async () => {
+    const { exportUserData } = await import("../src/index.js");
+    const d = await exportUserData(sql, "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e");
+    expect(d.profile).toBeTruthy();
+    expect((d.orders as unknown[]).length).toBe(1);
+    expect(Object.keys(d)).toContain("application_events");
+  });
+});

@@ -99,3 +99,25 @@ export async function deleteUserData(sql: Sql, userId: string): Promise<string[]
   await sql`delete from profiles where user_id = ${userId}`;
   return paths; // caller removes these objects from storage
 }
+
+/** Everything we hold about one person, as JSON (GDPR / Ukrainian data-protection access right). */
+export async function exportUserData(sql: Sql, userId: string): Promise<Record<string, unknown>> {
+  const q = (t: string) => sql.unsafe(`select * from ${t} where user_id = $1`, [userId]);
+  const [profile] = await q("profiles");
+  const apps = await q("applications");
+  const ids = apps.map((a) => a.id as string);
+  return {
+    exported_at: new Date().toISOString(),
+    profile: profile ? { ...profile, embedding: undefined } : null,
+    facts: await q("facts"),
+    skills: await q("profile_skills"),
+    cv_uploads: await q("cv_uploads"),
+    matches: await q("matches"),
+    drafts: await q("drafts"),
+    applications: apps,
+    application_events: ids.length ? await sql`select * from application_events where application_id = any(${ids}::uuid[])` : [],
+    coach_weeks: await q("coach_weeks"),
+    consents: await q("consents"),
+    orders: await q("orders"),
+  };
+}

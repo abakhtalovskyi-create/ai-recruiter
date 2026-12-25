@@ -77,7 +77,9 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
       </form>
 
       <form action={deleteMe} className="card">
-        <h2 style={{ marginTop: 0 }}>Видалити мої дані</h2>
+        <h2 style={{ marginTop: 0 }}>Мої дані</h2>
+        <p><a href="/api/me/export">Завантажити все, що ми про тебе зберігаємо (JSON)</a></p>
+        <h3>Видалити мої дані</h3>
         <p className="muted">Видалимо резюме, профіль, факти і всю історію. Відновити не вийде.</p>
         <input name="confirm" type="text" placeholder="Введи ВИДАЛИТИ" />
         <p><button className="btn danger" type="submit">Видалити все</button></p>

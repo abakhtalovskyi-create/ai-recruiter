@@ -3,7 +3,7 @@
  *   DATABASE_URL=... pnpm --filter @air/worker start
  */
 import { PgBoss } from "pg-boss";
-import { sendAllDigests, sendReminders, telegram } from "@air/bot";
+import { sendAllDigests, sendReminders, sendWeeklyCoach, telegram } from "@air/bot";
 import { connect, digestRecipients, migrate } from "@air/db";
 import { http } from "./http.js";
 import { crawlDjinni, crawlDou, crawlJooble, enrichDjinni } from "./tasks.js";
@@ -18,7 +18,7 @@ const boss = new PgBoss(url);
 boss.on("error", (e) => log("pg-boss", e));
 await boss.start();
 
-const Q = { crawl: "crawl-djinni", enrich: "enrich-djinni", dou: "crawl-dou", digest: "daily-digest", jooble: "crawl-jooble", remind: "reminders" } as const;
+const Q = { crawl: "crawl-djinni", enrich: "enrich-djinni", dou: "crawl-dou", digest: "daily-digest", jooble: "crawl-jooble", remind: "reminders", coach: "weekly-coach" } as const;
 for (const name of Object.values(Q)) await boss.createQueue(name, { policy: "singleton" });
 
 // Twice a day, Kyiv time: early morning for the daily digest, and mid-afternoon.
@@ -28,6 +28,7 @@ const token = process.env.TELEGRAM_BOT_TOKEN;
 if (token) {
   await boss.schedule(Q.digest, "0 9 * * *", null, { tz: "Europe/Kyiv" });
   await boss.schedule(Q.remind, "0 11 * * *", null, { tz: "Europe/Kyiv" });
+  await boss.schedule(Q.coach, "0 10 * * 1", null, { tz: "Europe/Kyiv" });
 }
 const joobleKey = process.env.JOOBLE_API_KEY;
 if (joobleKey) await boss.schedule(Q.jooble, "15 5 * * *", null, { tz: "Europe/Kyiv" });
@@ -44,6 +45,7 @@ if (token) {
   const tg = telegram(token);
   await boss.work(Q.digest, async () => sendAllDigests(sql, tg, await digestRecipients(sql), log));
   await boss.work(Q.remind, async () => sendReminders(sql, tg, new Date(), log));
+  await boss.work(Q.coach, async () => sendWeeklyCoach(sql, tg, new Date(), log));
 }
 if (joobleKey) await boss.work(Q.jooble, async () => crawlJooble(sql, { fetch: http, key: joobleKey, log }));
 await boss.work(Q.dou, async () => crawlDou(sql, { fetch: http, log }));

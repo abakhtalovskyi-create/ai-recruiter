@@ -1,0 +1,23 @@
+# fly launch --no-deploy --copy-config, then: fly secrets set DATABASE_URL=... (see DEPLOY.md)
+app = "ai-recruiter"
+primary_region = "waw"   # Warsaw: closest to Ukraine, EU
+
+[build]
+
+[processes]
+  web = "pnpm --filter @air/web start"
+  worker = "pnpm --filter @air/worker start"
+  bot = "pnpm --filter @air/bot start"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["web"]
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

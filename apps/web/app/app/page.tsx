@@ -35,7 +35,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <input type="file" name="cv" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" required />
           <label className="inline">
             <input type="checkbox" name="consent" required />
-            <span>Погоджуюся, що моє резюме обробляють лише для підбору вакансій і звіту. Я можу видалити всі дані будь-коли.</span>
+            <span>Погоджуюся, що моє резюме обробляють лише для підбору вакансій і звіту. Я можу видалити всі дані будь-коли. <a href="/privacy" target="_blank">Деталі</a></span>
           </label>
           <button className="btn" type="submit">{last ? "Завантажити нове" : "Завантажити"}</button>
         </form>

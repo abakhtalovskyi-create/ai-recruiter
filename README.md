@@ -60,3 +60,12 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 - `apps/worker`: pg-boss jobs. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
 - Without `ANTHROPIC_API_KEY`, uploaded CVs wait for a hand extraction: `pnpm tsx scripts/concierge/pending.ts`.
 - Tests need Postgres at `TEST_DATABASE_URL` (default `postgres://postgres:postgres@localhost:5432/postgres`).
+
+## Sprints 3-6 (what is in the box)
+
+- Learning from "Подаюсь / Не те" with reasons; Jooble partner API as a second source (`JOOBLE_API_KEY`).
+- Application drafts from confirmed facts only (Claude with the ledger guard, or a fact-quoting template), tracker,
+  follow-up reminders in Telegram, silent applications marked ghosted at 21 days.
+- WayForPay payments in UAH (one-off, no auto-renew) and a 14-day trial behind `PAYWALL=1`.
+- Weekly coach on Mondays: the funnel leak and three experiments.
+- Data export (`/api/me/export`), full deletion, privacy page. Deployment: see `DEPLOY.md`.

@@ -107,3 +107,12 @@ it("nudges about a silent application and takes the status from a button", async
   await handleUpdate({ ...ctx(), now: () => new Date(now.getTime() + 8 * 86_400_000) }, { update_id: 7, callback_query: { id: "q9", data: `st:interview:${appId}`, message: { message_id: 11, chat: { id: 555 } } } });
   expect((await sql`select status from applications where id = ${appId}`)[0]!.status).toBe("interview");
 });
+
+it("sends a weekly coach message and stores the week", async () => {
+  const { sendWeeklyCoach } = await import("../src/coach.js");
+  sent.length = 0;
+  const r = await sendWeeklyCoach(sql, tg, new Date(now.getTime() + 3 * 86_400_000));
+  expect(r.sent).toBe(1);
+  expect(sent[0]!.params.text).toMatch(/Тижневий підсумок/);
+  expect((await sql`select count(*)::int as n from coach_weeks where user_id = ${uid}`)[0]!.n).toBe(1);
+});

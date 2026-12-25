@@ -18,6 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           <li>Отримай звіт: скільки вакансій тобі підходить, з яких почати і що найбільше розширить вибір.</li>
         </ol>
         <Link className="btn" href="/login">Почати</Link>
+        <p className="muted"><Link href="/privacy">Як ми обробляємо дані</Link></p>
       </div>
     </>
   );
