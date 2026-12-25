@@ -1,15 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, type Sql } from "./client.js";
 
-const dir = fileURLToPath(new URL("../migrations/", import.meta.url));
+// Plain path math (not new URL(..., import.meta.url)) so bundlers leave it alone.
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const dir = join(root, "migrations") + "/";
 
 /** Applies migrations/NNNN_*.sql in order, once each. Returns the names it applied. */
 export async function migrate(sql: Sql, opts: { authStub?: boolean } = {}): Promise<string[]> {
   await sql`create table if not exists schema_migrations (name text primary key, at timestamptz not null default now())`;
   if (opts.authStub) {
     const [has] = await sql`select 1 from information_schema.schemata where schema_name = 'auth'`;
-    if (!has) await sql.unsafe(readFileSync(new URL("../test/auth_stub.sql", import.meta.url), "utf8"));
+    if (!has) await sql.unsafe(readFileSync(join(root, "test", "auth_stub.sql"), "utf8"));
   }
   const done = new Set((await sql<{ name: string }[]>`select name from schema_migrations`).map((r) => r.name));
   const applied: string[] = [];

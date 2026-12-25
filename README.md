@@ -24,7 +24,7 @@ Everything is deterministic code; LLM steps (CV parsing, tailoring, coaching) pl
 
 ```sh
 pnpm install
-pnpm test          # 26 tests on recorded API-shaped fixtures
+pnpm test          # the tests on recorded API-shaped fixtures
 pnpm typecheck
 pnpm tsx scripts/diagnose.ts scripts/boards.json scripts/sample-profile.json   # needs network access to the three ATS APIs
 NODE_USE_ENV_PROXY=1 pnpm tsx scripts/ua/run.ts > out.json      # Ukrainian test, ~5 minutes at 1 request/second
@@ -41,3 +41,22 @@ NODE_USE_ENV_PROXY=1 pnpm tsx scripts/ua/run.ts > out.json      # Ukrainian test
 1. Get the CV text: `pdftotext cv.pdf cv.txt` or `pandoc cv.docx -t plain -o cv.txt`.
 2. Extract: `extractCv(text)` in `packages/core/src/llm/cv-extract.ts` (Claude structured outputs; `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`), or fill `CvExtraction` by hand. Example: `scripts/concierge/sample/`.
 3. `pnpm tsx scripts/concierge/diagnose-person.ts extraction.json prefs.json jobs.json > report.md`, read it, then send.
+
+## Sprint 1: running the product locally
+
+Needs Postgres 16 with pgvector.
+
+```bash
+createdb air_dev
+export DATABASE_URL=postgres://postgres:postgres@localhost:5432/air_dev
+AUTH_STUB=1 pnpm --filter @air/db migrate        # AUTH_STUB only outside Supabase
+NODE_USE_ENV_PROXY=1 pnpm --filter @air/worker once --query Python --details 20   # one crawl now
+pnpm --filter @air/worker start                  # scheduler: Djinni at 05:00 and 14:00 Kyiv
+cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
+```
+
+- `apps/web`: Next.js app in Ukrainian. Login (Supabase magic link, or a dev login locally), CV upload (PDF/DOCX/TXT),
+  fact confirmation, the diagnostic report, full data deletion.
+- `apps/worker`: pg-boss jobs. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
+- Without `ANTHROPIC_API_KEY`, uploaded CVs wait for a hand extraction: `pnpm tsx scripts/concierge/pending.ts`.
+- Tests need Postgres at `TEST_DATABASE_URL` (default `postgres://postgres:postgres@localhost:5432/postgres`).

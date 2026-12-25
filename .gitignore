@@ -1,6 +1,8 @@
 node_modules
 .next
 dist
+.data/
+*.tsbuildinfo
 .env*
 !.env.example
 coverage
