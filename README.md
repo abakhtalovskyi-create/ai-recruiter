@@ -35,3 +35,9 @@ NODE_USE_ENV_PROXY=1 pnpm tsx scripts/ua/run.ts > out.json      # Ukrainian test
 - Only public, documented, key-less board APIs. No LinkedIn scraping, no submitting on anyone's behalf: the person clicks Submit.
 - No invented facts or numbers in anything sent to an employer.
 - Market numbers come only from postings we actually crawled; no salary figure from fewer than 5 postings.
+
+## Concierge diagnostic (one real person)
+
+1. Get the CV text: `pdftotext cv.pdf cv.txt` or `pandoc cv.docx -t plain -o cv.txt`.
+2. Extract: `extractCv(text)` in `packages/core/src/llm/cv-extract.ts` (Claude structured outputs; `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`), or fill `CvExtraction` by hand. Example: `scripts/concierge/sample/`.
+3. `pnpm tsx scripts/concierge/diagnose-person.ts extraction.json prefs.json jobs.json > report.md`, read it, then send.

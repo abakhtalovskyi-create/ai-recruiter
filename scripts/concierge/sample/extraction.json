@@ -1,0 +1,34 @@
+{
+  "headline": "Middle Python developer, Django/DRF, 4 роки",
+  "seniority": "mid",
+  "years_experience": 4.3,
+  "target_roles": ["Python Developer", "Python Engineer", "Backend Developer", "Django Developer"],
+  "english_level": "B2",
+  "locations": ["Київ"],
+  "skills": [
+    {"name": "Python", "key": "python", "years": 4.3, "evidence_fact_ids": ["f1", "f2", "f4"]},
+    {"name": "Django", "key": "django", "years": 2.8, "evidence_fact_ids": ["f1"]},
+    {"name": "REST API", "key": "rest", "years": 2.8, "evidence_fact_ids": ["f1"]},
+    {"name": "Redis", "key": "redis", "years": null, "evidence_fact_ids": ["f2"]},
+    {"name": "Docker", "key": "docker", "years": null, "evidence_fact_ids": ["f3"]},
+    {"name": "PostgreSQL", "key": "postgres", "years": null, "evidence_fact_ids": ["f5"]},
+    {"name": "SQL", "key": "sql", "years": null, "evidence_fact_ids": ["f5"]},
+    {"name": "pandas", "key": "pandas", "years": null, "evidence_fact_ids": ["f4"]},
+    {"name": "FastAPI", "key": "fastapi", "years": null, "evidence_fact_ids": []},
+    {"name": "Linux", "key": "linux", "years": null, "evidence_fact_ids": []},
+    {"name": "Celery", "key": "celery", "years": null, "evidence_fact_ids": ["f2"]}
+  ],
+  "facts": [
+    {"id": "f1", "kind": "achievement", "text": "Розробила REST API замовлень на Django REST Framework, яке обслуговує 40 000 замовлень на місяць", "source_quote": "Розробила REST API замовлень на Django REST Framework, яке обслуговує 40 000 замовлень на місяць"},
+    {"id": "f2", "kind": "achievement", "text": "Перевела фонові задачі на Celery і Redis, імпорт товарів скоротився з 2 годин до 15 хвилин", "source_quote": "Перевела фонові задачі на Celery + Redis, час обробки імпорту товарів скоротився з 2 годин до 15 хвилин"},
+    {"id": "f3", "kind": "achievement", "text": "Налаштувала Docker для локальної розробки команди з 6 людей", "source_quote": "Налаштувала Docker для локальної розробки команди з 6 людей"},
+    {"id": "f4", "kind": "achievement", "text": "Писала скрипти парсингу і звіти на pandas для аналітиків", "source_quote": "Писала скрипти парсингу і звіти на pandas для аналітиків"},
+    {"id": "f5", "kind": "achievement", "text": "Підтримувала PostgreSQL-базу, оптимізувала повільні запити", "source_quote": "Підтримувала PostgreSQL-базу, оптимізувала повільні запити"},
+    {"id": "f6", "kind": "education", "text": "КПІ, прикладна математика, бакалавр, 2020", "source_quote": "КПІ, прикладна математика, бакалавр, 2020"}
+  ],
+  "gaps_to_ask": [
+    "Наскільки швидше стали працювати запити PostgreSQL після оптимізації? Є цифра?",
+    "FastAPI є в навичках, але без прикладу: де ти його використовувала?",
+    "Чи працювала з CI/CD або хмарою (AWS, GCP)? Цього просять у багатьох вакансіях."
+  ]
+}

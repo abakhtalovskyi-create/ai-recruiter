@@ -1,0 +1,16 @@
+Олена Тестова (вигаданий приклад)
+Python Developer · Київ · готова до віддаленої роботи
+English: Upper-Intermediate (B2)
+
+Досвід
+Python Developer, ShopLine (e-commerce), 03.2022 – тепер
+- Розробила REST API замовлень на Django REST Framework, яке обслуговує 40 000 замовлень на місяць
+- Перевела фонові задачі на Celery + Redis, час обробки імпорту товарів скоротився з 2 годин до 15 хвилин
+- Налаштувала Docker для локальної розробки команди з 6 людей
+
+Junior Python Developer, DataCraft, 09.2020 – 02.2022
+- Писала скрипти парсингу і звіти на pandas для аналітиків
+- Підтримувала PostgreSQL-базу, оптимізувала повільні запити
+
+Навички: Python, Django, DRF, FastAPI, PostgreSQL, Redis, Celery, Docker, Git, Linux, pandas
+Освіта: КПІ, прикладна математика, бакалавр, 2020

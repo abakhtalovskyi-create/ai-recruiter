@@ -33,8 +33,21 @@ const COUNTRY_WORDS: Record<string, RegExp> = {
 const EUROPE_EXTRA = new Set(["UA", "GB", "CH", "NO", "MD", "GE", "RS", "BA", "ME", "MK", "AL"]);
 const EU = new Set(["DE", "PL", "FR", "ES", "NL", "IT", "PT", "CZ", "RO", "SE", "IE", "AT", "BE", "LT", "LV", "EE"]);
 
+// Role families that share words with others ("Python AQA Engineer" is not a "Python Engineer" job).
+const FAMILIES: [string, RegExp][] = [
+  ["qa", /\b(qa|aqa|sdet|tester|testing|quality assurance)\b/],
+  ["devops", /\b(devops|sre|site reliability|platform engineer)\b/],
+  ["data", /\b(data scientist|data analyst|data engineer|ml engineer|machine learning)\b/],
+  ["design", /\b(designer|ui\/ux|ux|ui)\b/],
+  ["manager", /\b(manager|owner|head of|director|lead generation)\b/],
+];
+const families = (s: string) => new Set(FAMILIES.filter(([, re]) => re.test(s)).map(([f]) => f));
+
 function titleFits(profile: ProofProfile, job: Job): boolean {
   const t = normalise(job.title);
+  const jobFam = families(t);
+  const targetFam = new Set(profile.targetRoles.flatMap((r) => [...families(normalise(r))]));
+  for (const f of jobFam) if (!targetFam.has(f)) return false;
   return profile.targetRoles.some((r) => {
     const words = normalise(r).split(/\s+/).filter((w) => w.length > 2 && !["senior", "junior", "lead"].includes(w));
     return words.length > 0 && words.every((w) => t.includes(w));
