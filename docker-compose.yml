@@ -1,0 +1,84 @@
+# Whole product on one server: Postgres, web app, background worker, Telegram bot, HTTPS.
+#   cp .env.example .env   # fill it in
+#   docker compose up -d --build
+# See DEPLOY.md.
+
+x-app: &app
+  build: .
+  image: ai-recruiter:latest
+  restart: unless-stopped
+  env_file: .env
+  environment: &app-env
+    DATABASE_URL: postgres://air:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/air
+    APP_URL: ${APP_URL:?set APP_URL in .env}
+    CV_DIR: /data/cv
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: air
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: air
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U air -d air"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Not published: only the other containers can reach the database.
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["pnpm", "--filter", "@air/db", "migrate"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *app
+    command: ["pnpm", "--filter", "@air/web", "start"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    volumes:
+      - cvdata:/data/cv
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"   # for an existing nginx; Caddy below reaches it by name
+
+  worker:
+    <<: *app
+    command: ["pnpm", "--filter", "@air/worker", "start"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Starts only when asked: docker compose --profile bot up -d   (needs TELEGRAM_BOT_TOKEN)
+  bot:
+    <<: *app
+    profiles: ["bot"]
+    command: ["pnpm", "--filter", "@air/bot", "start"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # HTTPS with automatic certificates. Skip it if the server already has nginx on 80/443:
+  # docker compose up -d --scale caddy=0
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  cvdata:
+  caddy_data:
+  caddy_config:

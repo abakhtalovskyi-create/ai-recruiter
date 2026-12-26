@@ -10,7 +10,7 @@ const dir = join(root, "migrations") + "/";
 /** Applies migrations/NNNN_*.sql in order, once each. Returns the names it applied. */
 export async function migrate(sql: Sql, opts: { authStub?: boolean } = {}): Promise<string[]> {
   await sql`create table if not exists schema_migrations (name text primary key, at timestamptz not null default now())`;
-  if (opts.authStub) {
+  if (opts.authStub !== false) {
     const [has] = await sql`select 1 from information_schema.schemata where schema_name = 'auth'`;
     if (!has) await sql.unsafe(readFileSync(join(root, "test", "auth_stub.sql"), "utf8"));
   }
@@ -29,7 +29,7 @@ export async function migrate(sql: Sql, opts: { authStub?: boolean } = {}): Prom
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const sql = connect();
-  const applied = await migrate(sql, { authStub: process.env.AUTH_STUB === "1" });
+  const applied = await migrate(sql);
   console.log(applied.length ? `applied: ${applied.join(", ")}` : "up to date");
   await sql.end();
 }

@@ -42,23 +42,29 @@ NODE_USE_ENV_PROXY=1 pnpm tsx scripts/ua/run.ts > out.json      # Ukrainian test
 2. Extract: `extractCv(text)` in `packages/core/src/llm/cv-extract.ts` (Claude structured outputs; `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`), or fill `CvExtraction` by hand. Example: `scripts/concierge/sample/`.
 3. `pnpm tsx scripts/concierge/diagnose-person.ts extraction.json prefs.json jobs.json > report.md`, read it, then send.
 
-## Sprint 1: running the product locally
+## Running on a server
+
+Everything runs with Docker Compose on your own server, see [DEPLOY.md](DEPLOY.md):
+`cp .env.example .env && docker compose up -d --build`.
+
+## Running the product locally
 
 Needs Postgres 16 with pgvector.
 
 ```bash
 createdb air_dev
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/air_dev
-AUTH_STUB=1 pnpm --filter @air/db migrate        # AUTH_STUB only outside Supabase
+pnpm --filter @air/db migrate
 NODE_USE_ENV_PROXY=1 pnpm --filter @air/worker once --query Python --details 20   # one crawl now
 pnpm --filter @air/worker start                  # scheduler: Djinni at 05:00 and 14:00 Kyiv
 cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 ```
 
-- `apps/web`: Next.js app in Ukrainian. Login (Supabase magic link, or a dev login locally), CV upload (PDF/DOCX/TXT),
+- `apps/web`: Next.js app in Ukrainian. Own login (email + password), CV upload (PDF/DOCX/TXT),
   fact confirmation, the diagnostic report, full data deletion.
 - `apps/worker`: pg-boss jobs. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
-- Without `ANTHROPIC_API_KEY`, uploaded CVs wait for a hand extraction: `pnpm tsx scripts/concierge/pending.ts`.
+- Model access: `ANTHROPIC_API_KEY`, or a Claude subscription token in `CLAUDE_CODE_OAUTH_TOKEN` (Claude Code CLI) while testing.
+  Without either, uploaded CVs wait for a hand extraction: `pnpm tsx scripts/concierge/pending.ts`.
 - Tests need Postgres at `TEST_DATABASE_URL` (default `postgres://postgres:postgres@localhost:5432/postgres`).
 
 ## Sprints 3-6 (what is in the box)

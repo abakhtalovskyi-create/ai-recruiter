@@ -1,9 +1,9 @@
 "use server";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { type ProofProfile, type Workplace, toProfile } from "@air/core";
-import { confirmFacts, createCvUpload, deleteUserData, loadProfile, saveProfile, setCvExtraction } from "@air/db";
-import { devSignIn, requireUser, signOut, supabaseEnabled, supabaseServer } from "@/lib/auth";
+import { extractCvCli, llmMode } from "@air/core/src/llm/claude-cli";
+import { confirmFacts, createCvUpload, deleteLogin, deleteUserData, loadProfile, loginOrRegister, saveProfile, setCvExtraction } from "@air/db";
+import { requireUser, signOut, startSession } from "@/lib/auth";
 import { cvText, MAX_BYTES } from "@/lib/cv-text";
 import { sql } from "@/lib/db";
 import { putCv, removeCvs } from "@/lib/storage";
@@ -13,12 +13,9 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export async function signIn(form: FormData): Promise<void> {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   if (!EMAIL.test(email)) redirect("/login?error=email");
-  if (supabaseEnabled()) {
-    const origin = (await headers()).get("origin") ?? process.env.APP_URL ?? "";
-    const { error } = await (await supabaseServer()).auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/auth/callback` } });
-    redirect(error ? "/login?error=send" : "/login?sent=1");
-  }
-  await devSignIn(email);
+  const r = await loginOrRegister(sql, email, String(form.get("password") ?? ""));
+  if (!r.ok) redirect(`/login?error=${r.reason}`);
+  await startSession(r.user);
   redirect("/app");
 }
 
@@ -44,14 +41,15 @@ export async function uploadCv(form: FormData): Promise<void> {
 
   const safeName = file.name.replace(/[^\w.\-]+/g, "_").slice(-80);
   const path = `${user.id}/${Date.now()}-${safeName}`;
-  await putCv(path, bytes, file.type || "application/octet-stream");
+  await putCv(path, bytes);
   const uploadId = await createCvUpload(sql, { userId: user.id, fileName: file.name, mime: file.type, storagePath: path, text });
   await sql`insert into consents (user_id, purpose, granted) values (${user.id}, 'process_cv', true)`;
 
-  if (!process.env.ANTHROPIC_API_KEY) redirect("/app?cv=queued"); // parsed by hand for now (concierge)
+  const mode = llmMode();
+  if (mode === "none") redirect("/app?cv=queued"); // parsed by hand (scripts/concierge/pending.ts)
 
-  // Heavy import only when used. TODO(sprint 2): move to the worker queue.
-  const { extractCv } = await import("@air/core/src/llm/cv-extract");
+  // API key, or the Claude subscription through the CLI while we test. TODO: move to the worker queue.
+  const extractCv = mode === "api" ? (await import("@air/core/src/llm/cv-extract")).extractCv : extractCvCli;
   try {
     const x = await extractCv(text);
     await setCvExtraction(sql, uploadId, x);
@@ -101,6 +99,7 @@ export async function deleteMe(form: FormData): Promise<void> {
   const user = await requireUser();
   if (form.get("confirm") !== "ВИДАЛИТИ") redirect("/app/profile?error=confirm");
   await removeCvs(await deleteUserData(sql, user.id));
+  await deleteLogin(sql, user.id);
   await signOut();
   redirect("/?deleted=1");
 }

@@ -1,21 +1,25 @@
 import { signIn } from "../actions";
-import { supabaseEnabled } from "@/lib/auth";
 
-const ERR: Record<string, string> = { email: "Перевір адресу пошти.", send: "Не вдалося надіслати лист. Спробуй ще раз за хвилину." };
+const ERR: Record<string, string> = {
+  email: "Перевір адресу пошти.",
+  wrong_password: "Невірний пароль для цієї пошти.",
+  weak_password: "Пароль має бути не коротший за 8 символів.",
+  too_many: "Забагато спроб. Спробуй через 15 хвилин.",
+};
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
-  const { sent, error } = await searchParams;
-  const magic = supabaseEnabled();
+export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
   return (
     <>
       <h1>Вхід</h1>
-      {sent && <p className="notice ok">Ми надіслали посилання для входу. Відкрий пошту і перейди за ним.</p>}
       {error && <p className="notice error">{ERR[error] ?? "Щось пішло не так."}</p>}
       <form action={signIn} className="card">
         <label htmlFor="email">Пошта</label>
         <input id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" />
-        <p className="muted">{magic ? "Пароль не потрібен: надішлемо посилання для входу." : "Локальний режим розробки: вхід без листа."}</p>
-        <button className="btn" type="submit">{magic ? "Надіслати посилання" : "Увійти"}</button>
+        <label htmlFor="password">Пароль</label>
+        <input id="password" name="password" type="password" required minLength={8} autoComplete="current-password" />
+        <p className="muted">Якщо акаунта з такою поштою ще немає, ми створимо його з цим паролем.</p>
+        <button className="btn" type="submit">Увійти</button>
       </form>
     </>
   );

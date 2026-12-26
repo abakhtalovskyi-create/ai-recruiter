@@ -1,17 +1,24 @@
-# One image for web, worker and bot; Fly picks the process (see fly.toml).
+# One image for web, worker and bot; docker-compose.yml picks the command.
 FROM node:22-slim AS base
-RUN corepack enable
+# pnpm is installed into the image (shared cache), so containers never download it at start.
+ENV COREPACK_HOME=/usr/local/share/corepack COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable && corepack prepare pnpm@10.28.0 --activate && chmod -R a+rX /usr/local/share/corepack
 WORKDIR /app
 
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
 ENV NEXT_TELEMETRY_DISABLED=1
-# The web build reads no secrets; DATABASE_URL is only needed at runtime.
+# The web build reads no secrets; the database is only needed at runtime.
 RUN DATABASE_URL=postgres://build@localhost/build pnpm --filter @air/web build
 
 FROM base
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-COPY --from=build /app /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 CV_DIR=/data/cv
+# Claude Code CLI: lets testing run on a Claude subscription (CLAUDE_CODE_OAUTH_TOKEN) instead of an API key.
+RUN npm install -g @anthropic-ai/claude-code && npm cache clean --force
+COPY --from=build --chown=node:node /app /app
+RUN mkdir -p /data/cv && chown -R node:node /data
+USER node
+VOLUME /data/cv
 EXPOSE 3000
 CMD ["pnpm", "--filter", "@air/web", "start"]
