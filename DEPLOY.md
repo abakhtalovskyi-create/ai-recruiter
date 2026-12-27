@@ -13,27 +13,25 @@ Login is our own (email + password, scrypt hashes), CV files live in a Docker vo
 
 ## First start
 
+The repository is private, so give the server read access once: run `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ""` on it
+and add `~/.ssh/id_ed25519.pub` in GitHub under Settings, Deploy keys (without write access).
+
 ```bash
-git clone https://github.com/abakhtalovskyi-create/ai-recruiter.git
+git clone git@github.com:abakhtalovskyi-create/ai-recruiter.git
 cd ai-recruiter
-cp .env.example .env
-nano .env            # DOMAIN, APP_URL, and three random secrets: openssl rand -hex 32
-docker compose up -d --build
-docker compose ps    # db healthy, migrate exited (0), web / worker / caddy running
+./deploy/setup.sh recruiter.example.com     # your domain
 ```
 
-Open `https://<DOMAIN>`. Caddy gets the certificate by itself on the first request.
+The script creates `.env` with random secrets, builds the image and starts everything. Running it again is safe:
+an existing `.env` is kept. If ports 80/443 already serve other sites, it starts without Caddy and prints
+the local address to proxy to from the existing web server.
 
-First crawl right away, without waiting for the schedule:
+Open `https://<DOMAIN>`. Caddy gets the certificate by itself.
+
+First crawl right away, without waiting for the schedule (about 10 minutes):
 
 ```bash
 docker compose exec worker pnpm --filter @air/worker once --details 300
-```
-
-If the server already runs nginx on 80/443, start without Caddy and proxy to the app yourself:
-
-```bash
-docker compose up -d --build --scale caddy=0     # app listens on 127.0.0.1:${WEB_PORT:-3000}
 ```
 
 ## Model access while testing: Claude subscription
@@ -44,7 +42,7 @@ No API key is needed for the test phase. On your own computer, signed in to Clau
 claude setup-token
 ```
 
-Put the printed token into `.env` as `CLAUDE_CODE_OAUTH_TOKEN` and run `docker compose up -d`.
+Put the printed token into `.env` as `CLAUDE_CODE_OAUTH_TOKEN` and run `./deploy/setup.sh` again.
 CV parsing and application drafts then go through the Claude Code CLI inside the container
 (no tools, print mode). When `ANTHROPIC_API_KEY` is set it takes priority; use the API for real users.
 
@@ -53,15 +51,13 @@ With neither set, uploaded CVs wait in a queue for a hand extraction:
 ```bash
 docker compose exec web pnpm tsx scripts/concierge/pending.ts            # list
 docker compose exec web pnpm tsx scripts/concierge/pending.ts show <id>   # CV text
+docker compose exec -T web pnpm tsx scripts/concierge/pending.ts apply <id> /dev/stdin < extraction.json
 ```
 
 ## Telegram bot (when the token exists)
 
-Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `.env`, then:
-
-```bash
-docker compose --profile bot up -d
-```
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `.env` and run `./deploy/setup.sh` again:
+with a token present it starts the bot too.
 
 ## Schedules (Kyiv time)
 
@@ -70,18 +66,27 @@ Djinni 05:00 and 14:00, Jooble 05:15 (with `JOOBLE_API_KEY`), digest 09:00, remi
 ## Updates, logs, backups
 
 ```bash
-git pull && docker compose up -d --build        # update; migrations run by themselves
-docker compose logs -f web worker               # logs
-docker compose exec -T db pg_dump -U air air | gzip > backup-$(date +%F).sql.gz   # database backup
-docker run --rm -v ai-recruiter_cvdata:/d -v "$PWD":/b alpine tar czf /b/cv-$(date +%F).tgz -C /d .   # CV files
+git pull && ./deploy/setup.sh                    # update; migrations run by themselves
+docker compose logs -f web worker                # logs
+docker compose exec backup sh /backup.sh now     # extra backup right now
 ```
 
-Put the two backup lines into cron and copy the files off the server (DigitalOcean Spaces, for example).
+The `backup` container writes a database dump and a CV archive to `./backups` once a day and keeps them for
+`BACKUP_KEEP_DAYS` (7 by default, the period promised on the privacy page). They are on the same server, so also
+turn on DigitalOcean droplet backups or copy the folder elsewhere.
+
+Restore the database from a dump:
+
+```bash
+./deploy/restore.sh backups/db-<date>.dump       # the current database is renamed and kept, not dropped
+```
+
 The database is not published outside Docker; only the other containers reach it.
 
 ## Privacy
 
-CVs are personal data: stored on this server only, consent recorded on upload, export at `/api/me/export`,
+CVs are personal data. The privacy page says the server is in the EU, so use an EU region (Frankfurt or Amsterdam).
+They are stored on this server only, consent recorded on upload, export at `/api/me/export`,
 full deletion from the profile page. CV text is sent to Anthropic for parsing; say so in the privacy notice.
 
 Leftovers from the earlier hosted plan (`fly.toml`, `packages/db/supabase/`) are unused and can be deleted.

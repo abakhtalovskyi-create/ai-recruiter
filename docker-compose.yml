@@ -61,6 +61,24 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Daily database dump and CV archive into ./backups, kept BACKUP_KEEP_DAYS days.
+  backup:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: air
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: air
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - cvdata:/data/cv:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   # HTTPS with automatic certificates. Skip it if the server already has nginx on 80/443:
   # docker compose up -d --scale caddy=0
   caddy:

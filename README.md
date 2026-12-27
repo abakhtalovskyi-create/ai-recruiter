@@ -45,7 +45,7 @@ NODE_USE_ENV_PROXY=1 pnpm tsx scripts/ua/run.ts > out.json      # Ukrainian test
 ## Running on a server
 
 Everything runs with Docker Compose on your own server, see [DEPLOY.md](DEPLOY.md):
-`cp .env.example .env && docker compose up -d --build`.
+`./deploy/setup.sh <domain>`.
 
 ## Running the product locally
 

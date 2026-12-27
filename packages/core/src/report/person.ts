@@ -45,6 +45,13 @@ const RESPONSE: Record<string, string> = {
 };
 
 /** A plain-language Ukrainian report for one person, ready to send after a human check. */
+const SOURCE_NAMES: Partial<Record<Job["source"], string>> = { djinni: "Djinni", dou: "DOU", jooble: "Jooble" };
+/** Names only the sources that really gave vacancies to this report. */
+function sourceNames(jobs: Job[]): string {
+  const names = [...new Set(jobs.map((j) => SOURCE_NAMES[j.source] ?? "сайтів компаній"))];
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} і ${names.at(-1)}` : names[0] ?? "з бази";
+}
+
 export function personReport(
   p: ProofProfile,
   jobs: Job[],
@@ -54,7 +61,7 @@ export function personReport(
   const w = whatIfs(p, jobs, d.eligible, opts.now);
   const L: string[] = [];
   L.push(`# Діагностика пошуку роботи${opts.name ? `: ${opts.name}` : ""}`, "");
-  L.push(`Дані на ${opts.now.toISOString().slice(0, 10)}, вакансії Djinni і DOU за останні ${d.windowDays} днів. Профіль: ${p.headline ?? p.targetRoles.join(", ")}.`, "");
+  L.push(`Дані на ${opts.now.toISOString().slice(0, 10)}, вакансії ${sourceNames(jobs)} за останні ${d.windowDays} днів. Профіль: ${p.headline ?? p.targetRoles.join(", ")}.`, "");
   L.push("## Коротко", "");
   L.push(`- Тобі підходять **${d.eligible}** вакансій з ${d.scanned}, тобто приблизно ${(d.eligible / d.windowDays).toFixed(1)} на день.`);
   L.push(`- З них **${d.strong}** збігаються з твоїм досвідом найкраще, з них і варто почати.`);
