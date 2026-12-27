@@ -81,6 +81,9 @@ Restore the database from a dump:
 ./deploy/restore.sh backups/db-<date>.dump       # the current database is renamed and kept, not dropped
 ```
 
+Once the restored data looks right, drop the kept copy (its name is printed at the end), because it still holds personal data:
+`docker compose exec db dropdb -U air air_old_<stamp>`.
+
 The database is not published outside Docker; only the other containers reach it.
 
 ## Privacy
