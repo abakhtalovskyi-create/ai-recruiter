@@ -1,26 +1,30 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Submit } from "@/components/client";
+import { Notice } from "@/components/notice";
+import { currentUser } from "@/lib/auth";
 import { signIn } from "../actions";
 
-const ERR: Record<string, string> = {
-  email: "Перевір адресу пошти.",
-  wrong_password: "Невірний пароль для цієї пошти.",
-  weak_password: "Пароль має бути не коротший за 8 символів.",
-  too_many: "Забагато спроб. Спробуй через 15 хвилин.",
-};
+export const metadata: Metadata = { title: "Вхід" };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (await currentUser()) redirect("/app");
   const { error } = await searchParams;
+  const contact = process.env.SUPPORT_CONTACT;
   return (
-    <>
+    <div className="narrow">
       <h1>Вхід</h1>
-      {error && <p className="notice error">{ERR[error] ?? "Щось пішло не так."}</p>}
+      <Notice error={error} />
       <form action={signIn} className="card">
-        <label htmlFor="email">Пошта</label>
-        <input id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" />
+        <label htmlFor="email" style={{ marginTop: 0 }}>Пошта</label>
+        <input id="email" name="email" type="email" required autoComplete="email" />
         <label htmlFor="password">Пароль</label>
-        <input id="password" name="password" type="password" required minLength={8} autoComplete="current-password" />
-        <p className="muted">Якщо акаунта з такою поштою ще немає, ми створимо його з цим паролем.</p>
-        <button className="btn" type="submit">Увійти</button>
+        <input id="password" name="password" type="password" required autoComplete="current-password" />
+        <Submit busy="Входимо…">Увійти</Submit>
       </form>
-    </>
+      <p>Ще немає акаунта? <Link href="/register">Зареєструйся</Link></p>
+      <p className="muted small">Не памʼятаєш пароль? {contact ? `Напиши нам: ${contact}, надішлемо посилання для нового.` : "Попроси посилання для нового в людини, яка тебе запросила."}</p>
+    </div>
   );
 }

@@ -30,3 +30,10 @@ export function htmlToText(html: string): string {
 export function normalise(s: string): string {
   return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
 }
+
+/** Ukrainian plural: plural(2, "вакансія", "вакансії", "вакансій") -> "вакансії". */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const a = Math.abs(Math.trunc(n)) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  return b === 1 ? one : b >= 2 && b <= 4 ? few : many;
+}

@@ -1,0 +1,77 @@
+import type { CvExtraction, Workplace } from "@air/core";
+import { toProfile } from "@air/core";
+import type { Sql } from "./client.js";
+import { loadProfile, saveProfile, setCvExtraction } from "./profiles.js";
+
+export const MAX_CV_ATTEMPTS = 3;
+export type TaskKind = "crawl_djinni" | "enrich_djinni" | "crawl_jooble";
+
+/** Takes the oldest CV waiting to be parsed (a failed one after a pause). Safe with several workers. */
+export async function claimCv(sql: Sql, now = new Date()): Promise<{ id: string; userId: string; text: string; attempts: number } | undefined> {
+  const [r] = await sql<{ id: string; user_id: string; text: string; attempts: number }[]>`
+    update cv_uploads set status = 'processing', attempts = attempts + 1, tried_at = ${now}, error = null
+    where id = (select id from cv_uploads where status = 'parsed' and text is not null
+      and (tried_at is null or tried_at <= ${now}::timestamptz - attempts * interval '1 minute') order by created_at limit 1 for update skip locked)
+    returning id, user_id, text, attempts`;
+  return r && { id: r.id, userId: r.user_id, text: r.text, attempts: r.attempts };
+}
+
+/** On worker start: CVs a stopped worker left half-way go back to the queue. */
+export async function requeueStuckCvs(sql: Sql): Promise<number> {
+  return (await sql`update cv_uploads set status = 'parsed', tried_at = null where status = 'processing'`).count;
+}
+
+/** A failed try goes back to the queue until the attempts run out; then a person looks at it. */
+export async function cvFailed(sql: Sql, id: string, attempts: number, error: string): Promise<void> {
+  const status = attempts >= MAX_CV_ATTEMPTS ? "failed" : "parsed";
+  await sql`update cv_uploads set status = ${status}, error = ${error.slice(0, 500)} where id = ${id}`;
+}
+
+export async function retryCv(sql: Sql, id: string): Promise<boolean> {
+  return (await sql`update cv_uploads set status = 'parsed', attempts = 0, tried_at = null, error = null where id = ${id} and status in ('failed','parsed') and text is not null`).count === 1;
+}
+
+const DEFAULT_PREFS = { workplaces: ["remote", "hybrid"] as Workplace[], workAuthorization: ["UA"] };
+
+/**
+ * Turns an extraction into the person's profile. Search preferences they already set
+ * stay, and facts they confirmed before stay confirmed when the text is the same.
+ * Does nothing when a newer upload exists: the latest CV wins.
+ */
+export async function applyExtraction(sql: Sql, uploadId: string, x: CvExtraction): Promise<{ facts: number; skills: number } | undefined> {
+  const [u] = await sql<{ user_id: string; newer: boolean }[]>`select c.user_id,
+    exists (select 1 from cv_uploads n where n.user_id = c.user_id and n.created_at > c.created_at and n.status in ('extracted','confirmed')) as newer
+    from cv_uploads c where c.id = ${uploadId}`;
+  if (!u) return undefined;
+  await setCvExtraction(sql, uploadId, x);
+  if (u.newer) return undefined;
+  const prev = await loadProfile(sql, u.user_id);
+  const had = !!prev?.facts.length;
+  const next = toProfile(u.user_id, x, had
+    ? { workplaces: prev!.workplaces, workAuthorization: prev!.workAuthorization, salaryFloor: prev!.salaryFloor }
+    : DEFAULT_PREFS);
+  if (had) {
+    if (prev!.targetRoles.length) next.targetRoles = prev!.targetRoles;
+    if (prev!.locations.length) next.locations = prev!.locations;
+    const confirmed = new Set(prev!.facts.filter((f) => f.confirmed).map((f) => f.text));
+    next.facts = next.facts.map((f) => ({ ...f, confirmed: confirmed.has(f.text) }));
+  }
+  const p = await saveProfile(sql, next, { cvUploadId: uploadId });
+  return { facts: p.facts.length, skills: p.skills.length };
+}
+
+export async function requestTask(sql: Sql, kind: TaskKind): Promise<boolean> {
+  const r = await sql`insert into worker_tasks (kind) select ${kind}
+    where not exists (select 1 from worker_tasks where kind = ${kind} and taken_at is null)`;
+  return r.count === 1;
+}
+
+export async function takeTasks(sql: Sql): Promise<TaskKind[]> {
+  const rows = await sql<{ kind: TaskKind }[]>`update worker_tasks set taken_at = now() where taken_at is null returning kind`;
+  return rows.map((r) => r.kind);
+}
+
+export async function setStatusKey(sql: Sql, key: string, value: Record<string, unknown> = {}): Promise<void> {
+  await sql`insert into system_status (key, value, at) values (${key}, ${sql.json(value as never)}, now())
+    on conflict (key) do update set value = excluded.value, at = excluded.at`;
+}

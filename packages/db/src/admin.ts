@@ -1,0 +1,158 @@
+import { randomBytes } from "node:crypto";
+import type { Sql } from "./client.js";
+import { accessUntil } from "./payments.js";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function logAdmin(sql: Sql, adminId: string, action: string, target?: string): Promise<void> {
+  await sql`insert into admin_log (admin_id, action, target) values (${adminId}, ${action}, ${target ?? null})`;
+}
+
+export async function setAdmin(sql: Sql, email: string, on: boolean): Promise<string | undefined> {
+  const [r] = await sql<{ id: string }[]>`update auth.users set is_admin = ${on} where lower(email) = ${email.trim().toLowerCase()} returning id`;
+  return r?.id;
+}
+
+export interface Overview {
+  users: number; new7d: number; active7d: number; withCv: number; confirmed: number; telegram: number;
+  drafted: number; applied: number; applications: number; interviews: number; offers: number;
+  cvWaiting: number; cvFailed: number; openJobs: number; newJobs24h: number; revenue30d: number; paying: number;
+}
+
+export async function overview(sql: Sql): Promise<Overview> {
+  const [r] = await sql`select
+    (select count(*)::int from auth.users) as users,
+    (select count(*)::int from auth.users where created_at > now() - interval '7 days') as "new7d",
+    (select count(*)::int from auth.users where last_seen_at > now() - interval '7 days') as "active7d",
+    (select count(distinct user_id)::int from cv_uploads) as "withCv",
+    (select count(distinct user_id)::int from facts where confirmed) as confirmed,
+    (select count(*)::int from profiles where telegram_chat_id is not null) as telegram,
+    (select count(distinct user_id)::int from drafts) as drafted,
+    (select count(distinct user_id)::int from applications where submitted_at is not null) as applied,
+    (select count(*)::int from applications where submitted_at is not null) as applications,
+    (select count(*)::int from applications where status in ('interview','final','offer')) as interviews,
+    (select count(*)::int from applications where status = 'offer') as offers,
+    (select count(*)::int from cv_uploads where status in ('parsed','processing')) as "cvWaiting",
+    (select count(*)::int from cv_uploads where status = 'failed') as "cvFailed",
+    (select count(*)::int from jobs where closed_at is null) as "openJobs",
+    (select count(*)::int from jobs where first_seen_at > now() - interval '24 hours') as "newJobs24h",
+    (select coalesce(sum(amount_uah), 0)::int from orders where status = 'approved' and paid_at > now() - interval '30 days') as "revenue30d",
+    (select count(distinct user_id)::int from orders where status = 'approved' and amount_uah > 0 and access_until > now()) as paying`;
+  return r as unknown as Overview;
+}
+
+export interface SourceHealth { source: string; open: number; lastOk: Date | null; lastError: string | null; lastErrorAt: Date | null; failed24h: number }
+
+export async function sourceHealth(sql: Sql): Promise<SourceHealth[]> {
+  const rows = await sql`select b.source,
+      (select count(*)::int from jobs j where j.source = b.source and j.closed_at is null) as open,
+      (select max(finished_at) from crawl_runs r where r.source = b.source and r.error is null) as last_ok,
+      e.error as last_error, e.finished_at as last_error_at,
+      (select count(*)::int from crawl_runs r where r.source = b.source and r.error is not null and r.started_at > now() - interval '24 hours') as failed
+    from (select distinct source from crawl_queries) b
+    left join lateral (select error, finished_at from crawl_runs r where r.source = b.source and r.error is not null order by id desc limit 1) e on true
+    order by b.source`;
+  return rows.map((r) => ({ source: r.source, open: r.open, lastOk: r.last_ok, lastError: r.last_error, lastErrorAt: r.last_error_at, failed24h: r.failed }));
+}
+
+export async function statusKeys(sql: Sql): Promise<Map<string, { at: Date; value: Record<string, unknown> }>> {
+  const rows = await sql<{ key: string; value: Record<string, unknown>; at: Date }[]>`select key, value, at from system_status`;
+  return new Map(rows.map((r) => [r.key, { at: r.at, value: r.value }]));
+}
+
+export interface UserRow {
+  id: string; email: string; createdAt: Date; lastSeenAt: Date | null; isAdmin: boolean; blocked: boolean;
+  headline: string | null; facts: number; confirmed: number; applications: number; telegram: boolean; accessUntil: Date | null;
+}
+
+export const PAGE = 50;
+const like = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+
+export async function listUsers(sql: Sql, o: { q?: string; page?: number } = {}): Promise<{ rows: UserRow[]; total: number }> {
+  const q = like(o.q?.trim() ?? "");
+  const [t] = await sql<{ n: number }[]>`select count(*)::int as n from auth.users u left join profiles p on p.user_id = u.id
+    where u.email ilike ${q} or p.headline ilike ${q}`;
+  const rows = await sql`select u.id, u.email, u.created_at, u.last_seen_at, u.is_admin, u.blocked_at, p.headline, p.telegram_chat_id,
+      (select count(*)::int from facts f where f.user_id = u.id) as facts,
+      (select count(*)::int from facts f where f.user_id = u.id and f.confirmed) as confirmed,
+      (select count(*)::int from applications a where a.user_id = u.id and a.submitted_at is not null) as applications,
+      (select max(access_until) from orders o where o.user_id = u.id and o.status = 'approved') as access_until
+    from auth.users u left join profiles p on p.user_id = u.id
+    where u.email ilike ${q} or p.headline ilike ${q}
+    order by u.created_at desc, u.id limit ${PAGE} offset ${(Math.max(1, o.page ?? 1) - 1) * PAGE}`;
+  return { total: t!.n, rows: rows.map((r) => ({
+    id: r.id, email: r.email, createdAt: r.created_at, lastSeenAt: r.last_seen_at, isAdmin: r.is_admin, blocked: !!r.blocked_at,
+    headline: r.headline, facts: r.facts, confirmed: r.confirmed, applications: r.applications, telegram: r.telegram_chat_id != null, accessUntil: r.access_until,
+  })) };
+}
+
+export async function getAccount(sql: Sql, id: string): Promise<{ id: string; email: string; createdAt: Date; lastSeenAt: Date | null; isAdmin: boolean; blockedAt: Date | null } | undefined> {
+  if (!UUID.test(id)) return undefined;
+  const [r] = await sql`select id, email, created_at, last_seen_at, is_admin, blocked_at from auth.users where id = ${id}`;
+  return r && { id: r.id, email: r.email, createdAt: r.created_at, lastSeenAt: r.last_seen_at, isAdmin: r.is_admin, blockedAt: r.blocked_at };
+}
+
+/** Blocking also ends the person's open sessions (sessionAccount refuses blocked accounts) and the daily digest. */
+export async function setBlocked(sql: Sql, id: string, on: boolean): Promise<void> {
+  await sql`update auth.users set blocked_at = ${on ? new Date() : null} where id = ${id} and not is_admin`;
+}
+
+/** Free access for `days`, added on top of what the person already has. */
+export async function giftAccess(sql: Sql, userId: string, days: number, now = new Date()): Promise<Date> {
+  const cur = await accessUntil(sql, userId);
+  const until = new Date(Math.max(cur?.getTime() ?? 0, now.getTime()) + days * 86_400_000);
+  const id = `gift-${now.getTime()}-${randomBytes(3).toString("hex")}`;
+  await sql`insert into orders (id, user_id, plan, amount_uah, status, paid_at, access_until) values (${id}, ${userId}, 'gift', 0, 'approved', ${now}, ${until})`;
+  return until;
+}
+
+export interface CvRow { id: string; userId: string; email: string; fileName: string; status: string; error: string | null; attempts: number; chars: number; createdAt: Date }
+
+export async function listCvs(sql: Sql, o: { all?: boolean; userId?: string } = {}): Promise<CvRow[]> {
+  const rows = await sql`select c.id, c.user_id, u.email, c.file_name, c.status, c.error, c.attempts, coalesce(length(c.text), 0) as chars, c.created_at
+    from cv_uploads c join auth.users u on u.id = c.user_id
+    where ${o.userId ? sql`c.user_id = ${o.userId}` : o.all ? sql`true` : sql`c.status in ('parsed','processing','failed')`}
+    order by (c.status = 'failed') desc, c.created_at desc limit 100`;
+  return rows.map((r) => ({ id: r.id, userId: r.user_id, email: r.email, fileName: r.file_name, status: r.status, error: r.error, attempts: r.attempts, chars: r.chars, createdAt: r.created_at }));
+}
+
+export interface JobListRow { id: string; source: string; title: string; company: string; url: string; closed: boolean; firstSeenAt: Date; lastSeenAt: Date; ghost: number | null; applications: number | null }
+
+export async function listJobs(sql: Sql, o: { q?: string; source?: string; closed?: boolean; page?: number } = {}): Promise<{ rows: JobListRow[]; total: number }> {
+  const q = like(o.q?.trim() ?? "");
+  const where = sql`(title ilike ${q} or company ilike ${q}) and ${o.source ? sql`source = ${o.source}` : sql`true`} and ${o.closed ? sql`closed_at is not null` : sql`closed_at is null`}`;
+  const [t] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where ${where}`;
+  const rows = await sql`select id, source, title, company, url, closed_at, first_seen_at, last_seen_at, ghost_score, signals->>'applications30d' as apps
+    from jobs where ${where} order by first_seen_at desc, id limit ${PAGE} offset ${(Math.max(1, o.page ?? 1) - 1) * PAGE}`;
+  return { total: t!.n, rows: rows.map((r) => ({ id: r.id, source: r.source, title: r.title, company: r.company, url: r.url, closed: !!r.closed_at,
+    firstSeenAt: r.first_seen_at, lastSeenAt: r.last_seen_at, ghost: r.ghost_score, applications: r.apps == null ? null : Number(r.apps) })) };
+}
+
+export interface QueryRow { source: string; query: string; pages: number; active: boolean; lastAt: Date | null; seen: number | null; error: string | null }
+
+export async function listQueries(sql: Sql): Promise<QueryRow[]> {
+  const rows = await sql`select q.source, q.query, q.pages, q.active, r.finished_at, r.seen, r.error from crawl_queries q
+    left join lateral (select finished_at, seen, error from crawl_runs r where r.source = q.source and r.board = q.query order by id desc limit 1) r on true
+    order by q.source, q.query`;
+  return rows.map((r) => ({ source: r.source, query: r.query, pages: r.pages, active: r.active, lastAt: r.finished_at, seen: r.seen, error: r.error }));
+}
+
+export async function saveQuery(sql: Sql, q: { source: string; query: string; pages: number; active: boolean }): Promise<void> {
+  if (!["djinni", "dou", "jooble"].includes(q.source) || !q.query.trim()) return;
+  const pages = Math.min(20, Math.max(1, Math.round(q.pages) || 1));
+  await sql`insert into crawl_queries (source, query, pages, active) values (${q.source}, ${q.query.trim().slice(0, 80)}, ${pages}, ${q.active})
+    on conflict (source, query) do update set pages = excluded.pages, active = excluded.active`;
+}
+
+export interface OrderRow { id: string; userId: string; email: string; plan: string; amount: number; status: string; createdAt: Date; paidAt: Date | null; accessUntil: Date | null }
+
+export async function listOrders(sql: Sql, o: { userId?: string } = {}): Promise<OrderRow[]> {
+  const rows = await sql`select o.*, u.email from orders o join auth.users u on u.id = o.user_id
+    where ${o.userId ? sql`o.user_id = ${o.userId}` : sql`true`} order by o.created_at desc limit 200`;
+  return rows.map((r) => ({ id: r.id, userId: r.user_id, email: r.email, plan: r.plan, amount: r.amount_uah, status: r.status, createdAt: r.created_at, paidAt: r.paid_at, accessUntil: r.access_until }));
+}
+
+export async function recentAdminLog(sql: Sql, limit = 30): Promise<{ at: Date; email: string | null; action: string; target: string | null }[]> {
+  return sql<{ at: Date; email: string | null; action: string; target: string | null }[]>`
+    select l.at, u.email, l.action, l.target from admin_log l left join auth.users u on u.id = l.admin_id order by l.id desc limit ${limit}`;
+}

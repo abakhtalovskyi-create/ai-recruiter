@@ -4,7 +4,7 @@
 		max_size 10MB
 	}
 	reverse_proxy web:3000 {
-		# CV parsing through the model can take a couple of minutes.
+		# Writing a draft through the model can take a couple of minutes.
 		transport http {
 			response_header_timeout 5m
 		}

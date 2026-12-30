@@ -19,7 +19,7 @@ export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
     if (userId && q.message && st) {
       await setStatus(ctx.sql, userId, st[2]!, st[1] as "screen" | "interview" | "rejected" | "submitted", now);
       const ua = { screen: "Відповіли", interview: "Інтервʼю", rejected: "Відмова", submitted: "Поки тиша" }[st[1] as "screen"];
-      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: st[1] === "interview" ? "Вітаю! Підготую бриф до інтервʼю." : "Записав." });
+      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: st[1] === "interview" ? "Вітаю! Підготовка до інтервʼю вже на сторінці вакансії в кабінеті." : "Записав." });
       await ctx.tg("editMessageReplyMarkup", { chat_id: chatId, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: ua, callback_data: "noop" }]] } });
       return;
     }
@@ -31,7 +31,7 @@ export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
       await setDecision(ctx.sql, userId, pick[2]!, "apply");
       await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Записав. Удачі з відгуком!" });
       await mark("✅ Подаюсь");
-      await ctx.tg("sendMessage", { chat_id: chatId, text: `Текст відгуку з твоїх фактів і кнопка «Я подався» тут: ${ctx.appUrl}/app/jobs/${encodeURIComponent(pick[2]!)}` });
+      await ctx.tg("sendMessage", { chat_id: chatId, text: `Текст відгуку з твоїх фактів і кнопка «Заявку надіслано» тут: ${ctx.appUrl}/app/jobs/${encodeURIComponent(pick[2]!)}` });
     } else if (pick) {
       await setDecision(ctx.sql, userId, pick[2]!, "skip");
       await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: "Що не так? Так наступні добірки будуть точнішими." });

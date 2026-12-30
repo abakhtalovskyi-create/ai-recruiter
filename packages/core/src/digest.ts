@@ -1,6 +1,7 @@
 import type { Job, ProofProfile } from "./types.js";
 import { type GhostScore, ghostScore } from "./score/ghost.js";
 import { type MatchResult, match } from "./score/match.js";
+import { plural } from "./text.js";
 import { skillName } from "./report/person.js";
 import { type Preferences, preferenceAdjust } from "./score/feedback.js";
 
@@ -13,34 +14,45 @@ export interface DigestItem {
 const RESPONSE_BONUS: Record<string, number> = { "Very high": 8, High: 5, Medium: 0, Low: -6 };
 
 /**
- * Today's few jobs for one person: eligible, not likely ghost, not shown before,
- * found recently. Ranked by fit, nudged by how actively the recruiter answers and
- * by competition. Fewer good ones beat many weak ones: we stop at `max`, and send
- * nothing rather than pad with weak matches.
+ * Every job worth showing to one person, best first: eligible, not likely ghost,
+ * not from a company they refused. Ranked by fit, nudged by past choices, by how
+ * actively the recruiter answers and by competition.
+ */
+export function rankJobs(p: ProofProfile, jobs: Job[], opts: { now: Date; prefs?: Preferences }): DigestItem[] {
+  const out: { x: DigestItem; rank: number }[] = [];
+  for (const job of jobs) {
+    const adj = opts.prefs ? preferenceAdjust(opts.prefs, job) : 0;
+    if (adj === null) continue;
+    const m = match(p, job);
+    if (!m.eligible) continue;
+    const ghost = ghostScore(job, { now: opts.now });
+    if (ghost.band === "high") continue;
+    const s = job.signals ?? {}, apps = s.applications30d;
+    const rank = m.score + adj + (RESPONSE_BONUS[s.responseActivity ?? ""] ?? 0) + (apps == null ? 0 : apps < 30 ? 4 : apps > 150 ? -4 : 0);
+    out.push({ x: { job, match: m, ghost }, rank });
+  }
+  return out.sort((a, b) => b.rank - a.rank).map((o) => o.x);
+}
+
+/**
+ * Today's few jobs for one person: ranked, not shown before, found recently.
+ * Fewer good ones beat many weak ones: we stop at `max`, and send nothing rather
+ * than pad with weak matches.
  */
 export function pickDigest(
   p: ProofProfile,
   jobs: Job[],
   opts: { now: Date; shown: Set<string>; max?: number; minScore?: number; freshDays?: number; prefs?: Preferences },
 ): DigestItem[] {
-  const max = opts.max ?? 10, minScore = opts.minScore ?? 55, freshDays = opts.freshDays ?? 3;
-  const since = opts.now.getTime() - freshDays * 86_400_000;
+  const minScore = opts.minScore ?? 55;
+  const since = opts.now.getTime() - (opts.freshDays ?? 3) * 86_400_000;
   const fresh = (j: Job) => {
     const d = j.firstSeenAt ?? j.publishedAt;
     return !d || Date.parse(d) >= since;
   };
-  const adj = (j: Job) => (opts.prefs ? preferenceAdjust(opts.prefs, j) : 0);
-  const rank = (x: DigestItem) => {
-    const s = x.job.signals ?? {};
-    const apps = s.applications30d;
-    return x.match.score + (adj(x.job) ?? 0) + (RESPONSE_BONUS[s.responseActivity ?? ""] ?? 0) + (apps == null ? 0 : apps < 30 ? 4 : apps > 150 ? -4 : 0);
-  };
-  return jobs
-    .filter((j) => !opts.shown.has(j.id) && fresh(j) && adj(j) !== null)
-    .map((job) => ({ job, match: match(p, job), ghost: ghostScore(job, { now: opts.now }) }))
-    .filter((x) => x.match.eligible && x.match.score >= minScore && x.ghost.band !== "high")
-    .sort((a, b) => rank(b) - rank(a))
-    .slice(0, max);
+  return rankJobs(p, jobs.filter((j) => !opts.shown.has(j.id) && fresh(j)), opts)
+    .filter((x) => x.match.score >= minScore)
+    .slice(0, opts.max ?? 10);
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -67,5 +79,5 @@ export function digestCard(x: DigestItem): string {
 
 export function digestIntro(n: number): string {
   if (!n) return "Сьогодні нових вакансій, які тобі добре підходять, немає. Краще пропустити день, ніж подаватися абикуди.";
-  return `Сьогодні ${n} ${n === 1 ? "вакансія" : n < 5 ? "вакансії" : "вакансій"} під тебе. Натисни «Подаюсь» або «Не те», так наступні добірки будуть точнішими.`;
+  return `Сьогодні ${n} ${plural(n, "вакансія", "вакансії", "вакансій")} під тебе. Натисни «Подаюсь» або «Не те», так наступні добірки будуть точнішими.`;
 }

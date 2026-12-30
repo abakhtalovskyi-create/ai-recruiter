@@ -8,6 +8,8 @@ backup() {
   pg_dump -Fc -f "/backups/db-$stamp.dump.part" && mv "/backups/db-$stamp.dump.part" "/backups/db-$stamp.dump"
   tar czf "/backups/cv-$stamp.tgz.part" -C /data/cv . && mv "/backups/cv-$stamp.tgz.part" "/backups/cv-$stamp.tgz"
   find /backups -maxdepth 1 -type f \( -name 'db-*' -o -name 'cv-*' \) -mtime "+$((KEEP_DAYS - 1))" -delete
+  # Shown on the admin status page. Not worth failing the backup for.
+  psql -qc "insert into system_status (key) values ('backup') on conflict (key) do update set at = now()" || true
   echo "$(date -u +%FT%TZ) backup $stamp done"
 }
 

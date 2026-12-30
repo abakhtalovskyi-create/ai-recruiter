@@ -60,9 +60,11 @@ pnpm --filter @air/worker start                  # scheduler: Djinni at 05:00 an
 cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 ```
 
-- `apps/web`: Next.js app in Ukrainian. Own login (email + password), CV upload (PDF/DOCX/TXT),
-  fact confirmation, the diagnostic report, full data deletion.
-- `apps/worker`: pg-boss jobs. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
+- `apps/web`: Next.js app in Ukrainian. Registration and login (email + password), CV upload (PDF/DOCX/TXT), fact confirmation,
+  report, ranked vacancies with save/skip, drafts, application tracker, interview prep, billing, data export and deletion.
+  Admin panel at `/admin` (make an admin: `pnpm tsx scripts/admin.ts you@example.com`).
+- `scripts/e2e/site.cjs` walks the whole site in a browser on a throwaway database.
+- `apps/worker`: pg-boss jobs, background CV parsing, tasks started from the admin panel. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
 - Model access: `ANTHROPIC_API_KEY`, or a Claude subscription token in `CLAUDE_CODE_OAUTH_TOKEN` (Claude Code CLI) while testing.
   Without either, uploaded CVs wait for a hand extraction: `pnpm tsx scripts/concierge/pending.ts`.
 - Tests need Postgres at `TEST_DATABASE_URL` (default `postgres://postgres:postgres@localhost:5432/postgres`).

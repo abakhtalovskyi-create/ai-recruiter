@@ -4,7 +4,7 @@ import type { Sql } from "./client.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Make sure a profile row exists for a signed-in user (auth.users row created by Supabase). */
+/** Make sure a profile row exists for a signed-in user (auth.users row created at registration). */
 export async function ensureProfile(sql: Sql, userId: string, displayName?: string): Promise<void> {
   await sql`insert into profiles (user_id, display_name) values (${userId}, ${displayName ?? null})
     on conflict (user_id) do nothing`;
@@ -71,6 +71,16 @@ export async function loadProfile(sql: Sql, userId: string): Promise<ProofProfil
   };
 }
 
+export type SearchPrefs = Pick<ProofProfile, "targetRoles" | "seniority" | "englishLevel" | "workplaces" | "workAuthorization" | "locations" | "salaryFloor">;
+
+/** What the person is looking for. Facts and skills stay untouched. */
+export async function savePreferences(sql: Sql, userId: string, p: SearchPrefs): Promise<void> {
+  await sql`update profiles set target_roles = ${p.targetRoles}, seniority = ${p.seniority ?? null}, english_level = ${p.englishLevel ?? null},
+    workplaces = ${p.workplaces}, work_authorization = ${p.workAuthorization}, locations = ${p.locations},
+    salary_floor = ${p.salaryFloor?.amount ?? null}, salary_currency = ${p.salaryFloor?.currency ?? null}, updated_at = now()
+    where user_id = ${userId}`;
+}
+
 /** Marks the facts the user ticked as true; the rest stay unconfirmed and never reach an application. */
 export async function confirmFacts(sql: Sql, userId: string, confirmedIds: string[]): Promise<number> {
   const ids = confirmedIds.filter((id) => UUID.test(id));
@@ -116,6 +126,7 @@ export async function exportUserData(sql: Sql, userId: string): Promise<Record<s
     drafts: await q("drafts"),
     applications: apps,
     application_events: ids.length ? await sql`select * from application_events where application_id = any(${ids}::uuid[])` : [],
+    account: (await sql`select email, created_at, last_seen_at from auth.users where id = ${userId}`)[0] ?? null,
     coach_weeks: await q("coach_weeks"),
     consents: await q("consents"),
     orders: await q("orders"),

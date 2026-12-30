@@ -1,3 +1,4 @@
+import { plural } from "../text.js";
 import { levelSection, levelView } from "./level.js";
 import { diagnose, type Diagnostic } from "../score/diagnostic.js";
 import { match } from "../score/match.js";
@@ -61,12 +62,12 @@ export function personReport(
   const w = whatIfs(p, jobs, d.eligible, opts.now);
   const L: string[] = [];
   L.push(`# Діагностика пошуку роботи${opts.name ? `: ${opts.name}` : ""}`, "");
-  L.push(`Дані на ${opts.now.toISOString().slice(0, 10)}, вакансії ${sourceNames(jobs)} за останні ${d.windowDays} днів. Профіль: ${p.headline ?? p.targetRoles.join(", ")}.`, "");
+  L.push(`Дані на ${opts.now.toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", year: "numeric" })}, вакансії ${sourceNames(jobs)} за останні ${d.windowDays} днів. Профіль: ${p.headline ?? p.targetRoles.join(", ")}.`, "");
   L.push("## Коротко", "");
-  L.push(`- Тобі підходять **${d.eligible}** вакансій з ${d.scanned}, тобто приблизно ${(d.eligible / d.windowDays).toFixed(1)} на день.`);
-  L.push(`- З них **${d.strong}** збігаються з твоїм досвідом найкраще, з них і варто почати.`);
+  L.push(`- Тобі ${plural(d.eligible, "підходить", "підходять", "підходить")} **${d.eligible}** ${plural(d.eligible, "вакансія", "вакансії", "вакансій")} з ${d.scanned} опублікованих за цей час, тобто приблизно ${(d.eligible / d.windowDays).toFixed(1)} на день.`);
+  L.push(`- З них **${d.strong}** ${plural(d.strong, "збігається", "збігаються", "збігаються")} з твоїм досвідом найкраще, з них і варто почати.`);
   if (d.competition) {
-    L.push(`- На типову вакансію з твого списку вже приходить ${d.competition.medianApplications30d} відгуків, тому масова розсилка не спрацює: краще менше подач, але точніших.`);
+    L.push(`- На типову вакансію з твого списку вже приходить ${d.competition.medianApplications30d} ${plural(d.competition.medianApplications30d, "відгук", "відгуки", "відгуків")}, тому масова розсилка не спрацює: краще менше подач, але точніших.`);
   }
   if (d.salary) {
     L.push(`- Зарплати, де їх вказано (${d.salary.sample} вакансій): від ${money(d.salary.p25)} до ${money(d.salary.p75)} на місяць, середина ${money(d.salary.median)}.`);
@@ -85,7 +86,7 @@ export function personReport(
   L.push(...levelSection(levelView(p, jobs, opts.now, d.windowDays)));
   if (w.length || d.topGaps.length || d.proveNext.length) {
     L.push("## Що найбільше розширить вибір", "");
-    for (const x of w) L.push(`- **${x.label}**: плюс ${x.extraJobs} вакансій за місяць.`);
+    for (const x of w) L.push(`- **${x.label}**: плюс ${x.extraJobs} ${plural(x.extraJobs, "вакансія", "вакансії", "вакансій")} за місяць.`);
     if (d.topGaps.length) {
       L.push(`- Навички, яких найчастіше просять і яких немає в резюме: ${d.topGaps.map((g) => `${skillName(g.skill)} (${g.jobs})`).join(", ")}. Якщо щось із цього в тебе є, додамо в резюме з прикладом.`);
     }

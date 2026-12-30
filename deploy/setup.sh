@@ -38,3 +38,4 @@ docker compose up -d "${args[@]}"
 docker compose ps
 [ -n "$(value ANTHROPIC_API_KEY)$(value CLAUDE_CODE_OAUTH_TOKEN)" ] || \
   echo "No model access yet: add CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) to .env and run this script again."
+echo "Make yourself an admin:  docker compose exec web pnpm -s tsx scripts/admin.ts you@example.com"

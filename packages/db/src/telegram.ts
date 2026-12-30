@@ -46,6 +46,7 @@ export async function digestRecipients(sql: Sql): Promise<{ userId: string; chat
   const rows = await sql<{ user_id: string; telegram_chat_id: string }[]>`
     select p.user_id, p.telegram_chat_id from profiles p
     where p.telegram_chat_id is not null
+      and not exists (select 1 from auth.users u where u.id = p.user_id and u.blocked_at is not null)
       and exists (select 1 from facts f where f.user_id = p.user_id and f.confirmed)`;
   return rows.map((r) => ({ userId: r.user_id, chatId: Number(r.telegram_chat_id) }));
 }
@@ -68,6 +69,20 @@ export async function setDecision(sql: Sql, userId: string, jobId: string, decis
   const r = await sql`update matches set decision = ${decision}, skip_reason = ${reason ?? null}
     where user_id = ${userId} and job_id = ${jobId}`;
   return r.count === 1;
+}
+
+/** Same from the website, where the job may never have been in a digest. null clears the choice. */
+export async function decide(sql: Sql, userId: string, m: MatchResult, decision: "skip" | "save" | null, reason?: string): Promise<void> {
+  await sql`insert into matches ${sql({
+    user_id: userId, job_id: m.jobId, score: m.score, eligible: m.eligible, blockers: m.blockers, missing: m.missing,
+    unproven: m.unproven, decision, skip_reason: reason ?? null,
+  })} on conflict (user_id, job_id) do update set decision = excluded.decision, skip_reason = excluded.skip_reason`;
+}
+
+export async function decisionMap(sql: Sql, userId: string): Promise<Map<string, { decision: "apply" | "skip" | "save"; reason: string | null }>> {
+  const rows = await sql<{ job_id: string; decision: "apply" | "skip" | "save"; skip_reason: string | null }[]>`
+    select job_id, decision, skip_reason from matches where user_id = ${userId} and decision is not null`;
+  return new Map(rows.map((r) => [r.job_id, { decision: r.decision, reason: r.skip_reason }]));
 }
 
 /** Past decisions with the job's title and company, for learning preferences. */

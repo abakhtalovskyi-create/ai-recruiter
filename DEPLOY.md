@@ -28,7 +28,16 @@ the local address to proxy to from the existing web server.
 
 Open `https://<DOMAIN>`. Caddy gets the certificate by itself.
 
-First crawl right away, without waiting for the schedule (about 10 minutes):
+Make yourself an administrator. The command prints a one-time link to set the password:
+
+```bash
+docker compose exec web pnpm -s tsx scripts/admin.ts you@example.com
+```
+
+The admin panel is at `/admin`: product and system status, users, CV queue, vacancies and crawls, payments.
+There is no mail service, so forgotten passwords go through it too: open the user and create a one-time link.
+
+First crawl right away, without waiting for the schedule (about 10 minutes; also a button in the admin panel):
 
 ```bash
 docker compose exec worker pnpm --filter @air/worker once --details 300
@@ -46,7 +55,8 @@ Put the printed token into `.env` as `CLAUDE_CODE_OAUTH_TOKEN` and run `./deploy
 CV parsing and application drafts then go through the Claude Code CLI inside the container
 (no tools, print mode). When `ANTHROPIC_API_KEY` is set it takes priority; use the API for real users.
 
-With neither set, uploaded CVs wait in a queue for a hand extraction:
+CVs are parsed in the background by the `worker` container. With neither set, they wait in the queue,
+and an admin can parse them by hand on the Резюме page or from the shell:
 
 ```bash
 docker compose exec web pnpm tsx scripts/concierge/pending.ts            # list

@@ -51,7 +51,7 @@ export function levelSection(v: LevelView): string[] {
   if (v.level && v.years != null) L.push(`- У резюме ти читаєшся як ${UA[v.level] ?? v.level}, ${v.years} р. досвіду.`);
   if (v.stretch) {
     L.push(`- За роками ти вже проходиш на ${UA[v.stretch.level]}: там ${v.stretch.jobs} вакансій, а просять зазвичай ${v.stretch.medianYears}+ р. ` +
-      "Щоб тебе сприймали на цьому рівні, додай у резюме докази самостійності: що вирішував сам, кого менторив, яке рішення вплинуло на продукт.");
+      "Щоб тебе сприймали на цьому рівні, додай у резюме докази самостійності: які рішення були твоїми, кому допомагаєш рости, що вплинуло на продукт.");
   }
   const own = v.byLevel.find((x) => x.level === v.level);
   const up = v.byLevel.find((x) => v.level && LEVEL[x.level] > LEVEL[v.level]);

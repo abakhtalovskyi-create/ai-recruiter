@@ -14,7 +14,7 @@ export async function sendReminders(sql: Sql, tg: Call, now = new Date(), log = 
   let sent = 0;
   for (const r of await dueReminders(sql, now)) {
     const text = r.status === "submitted"
-      ? `${r.days} дн. тому ти подався на «${r.title}» у ${r.company}. Є відповідь? Якщо ні, саме час коротко написати рекрутеру: нагадати про себе і додати один факт про результат.`
+      ? `${r.days} дн. тому надіслано заявку на «${r.title}» у ${r.company}. Є відповідь? Якщо ні, саме час коротко написати рекрутеру: нагадати про себе і додати один факт про результат.`
       : `Як справи з «${r.title}» у ${r.company}? Онови статус, щоб я точніше радив, куди подаватися далі.`;
     try { await tg("sendMessage", { chat_id: r.chatId, text, reply_markup: statusKeyboard(r.appId) }); sent++; }
     catch (e) { log("reminder fail", r.appId, String(e)); }

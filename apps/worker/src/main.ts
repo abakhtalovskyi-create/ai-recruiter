@@ -4,7 +4,8 @@
  */
 import { PgBoss } from "pg-boss";
 import { sendAllDigests, sendReminders, sendWeeklyCoach, telegram } from "@air/bot";
-import { connect, digestRecipients, migrate } from "@air/db";
+import { cleanAuth, connect, digestRecipients, migrate, requeueStuckCvs, setStatusKey, takeTasks } from "@air/db";
+import { extractor, parseWaitingCvs } from "./cv.js";
 import { http } from "./http.js";
 import { crawlDjinni, crawlDou, crawlJooble, enrichDjinni } from "./tasks.js";
 
@@ -50,7 +51,32 @@ if (token) {
 if (joobleKey) await boss.work(Q.jooble, async () => crawlJooble(sql, { fetch: http, key: joobleKey, log }));
 await boss.work(Q.dou, async () => crawlDou(sql, { fetch: http, log }));
 
-log("worker up");
-const stop = async () => { await boss.stop(); await sql.end(); process.exit(0); };
+// CVs and admin buttons: checked every few seconds, so an uploaded CV starts parsing right away.
+const extract = await extractor();
+await requeueStuckCvs(sql);
+const KIND = { crawl_djinni: Q.crawl, enrich_djinni: Q.enrich, crawl_jooble: Q.jooble } as const;
+let running = true, lastBeat = 0, lastClean = 0;
+const loop = (async () => {
+  while (running) {
+    try {
+      if (Date.now() - lastBeat > 30_000) {
+        await setStatusKey(sql, "worker", { llm: extract?.mode ?? "none", bot: !!token, jooble: !!joobleKey });
+        lastBeat = Date.now();
+      }
+      if (Date.now() - lastClean > 3_600_000) { await cleanAuth(sql); lastClean = Date.now(); }
+      for (const kind of await takeTasks(sql)) { log("task", kind); await boss.send(KIND[kind], {}); }
+      if (extract) await parseWaitingCvs(sql, extract.run, { log, alive: () => running });
+    } catch (e) { log("loop", String(e)); }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+})();
+
+log("worker up", { llm: extract?.mode ?? "none" });
+const stop = async () => {
+  running = false;
+  // A CV being parsed may take minutes: don't wait for it, the next start puts it back in the queue.
+  await Promise.race([loop, new Promise((r) => setTimeout(r, 4000))]);
+  await boss.stop({ graceful: false }); await sql.end({ timeout: 2 }); process.exit(0);
+};
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

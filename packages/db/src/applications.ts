@@ -36,6 +36,7 @@ export async function markApplied(sql: Sql, userId: string, jobId: string, chann
 
 /** Status change from the tracker. Interviews etc. push the reminder out; final states clear it. */
 export async function setStatus(sql: Sql, userId: string, appId: string, status: AppStatus, now = new Date()): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(appId)) return false;
   const final = ["offer", "rejected", "ghosted", "withdrawn"].includes(status);
   const remind = final ? null : new Date(now.getTime() + (status === "submitted" ? 7 : 3) * DAY);
   const r = await sql`update applications set status = ${status}, status_changed_at = ${now}, remind_at = ${remind}
@@ -46,14 +47,19 @@ export async function setStatus(sql: Sql, userId: string, appId: string, status:
 
 export interface AppRow {
   id: string; jobId: string; title: string; company: string; url: string; status: AppStatus;
-  submittedAt: Date | null; statusChangedAt: Date; remindAt: Date | null;
+  submittedAt: Date | null; statusChangedAt: Date; remindAt: Date | null; notes: string | null;
 }
 
 export async function listApplications(sql: Sql, userId: string): Promise<AppRow[]> {
-  const rows = await sql`select a.id, a.job_id, j.title, j.company, j.url, a.status, a.submitted_at, a.status_changed_at, a.remind_at
+  const rows = await sql`select a.id, a.job_id, j.title, j.company, j.url, a.status, a.submitted_at, a.status_changed_at, a.remind_at, a.notes
     from applications a join jobs j on j.id = a.job_id where a.user_id = ${userId} order by a.status_changed_at desc`;
   return rows.map((r) => ({ id: r.id, jobId: r.job_id, title: r.title, company: r.company, url: r.url, status: r.status,
-    submittedAt: r.submitted_at, statusChangedAt: r.status_changed_at, remindAt: r.remind_at }));
+    submittedAt: r.submitted_at, statusChangedAt: r.status_changed_at, remindAt: r.remind_at, notes: r.notes }));
+}
+
+export async function setNotes(sql: Sql, userId: string, appId: string, notes: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}$/i.test(appId)) return;
+  await sql`update applications set notes = ${notes.trim().slice(0, 4000) || null} where id = ${appId} and user_id = ${userId}`;
 }
 
 /** Applications whose reminder is due, with the chat to nudge. Marks them as reminded (next in 7 days). */

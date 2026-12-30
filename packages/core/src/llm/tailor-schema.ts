@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 import { type DraftLine, type LedgerIssue, checkLines } from "../profile/ledger.js";
 import { requiredAndNice } from "../profile/skills.js";
+import { plural } from "../text.js";
 import type { Fact, Job, ProofProfile } from "../types.js";
 
 /** A tailored application: CV highlights and a short message, every line citing facts. */
@@ -76,14 +77,14 @@ export function templateDraft(p: ProofProfile, job: Job): Draft {
   const years = p.yearsExperience != null ? Math.floor(p.yearsExperience) : undefined;
   const greet = en ? `Hello! I'd like to apply for the ${job.title} role at ${job.company}.` : `Добрий день! Хочу податися на вакансію ${job.title} у ${job.company}.`;
   const intro = role
-    ? en ? `I'm a ${role}${years ? ` with ${years}+ years of experience` : ""}.` : `Я ${role}${years ? `, ${years}+ роки досвіду` : ""}.`
+    ? en ? `I'm a ${role}${years ? ` with ${years}+ years of experience` : ""}.` : `Я ${role}${years ? `, ${years}+ ${plural(years, "рік", "роки", "років")} досвіду` : ""}.`
     : undefined;
   const introFact = p.facts.find((f) => f.confirmed && f.kind === "role");
   const msg: DraftLine[] = [{ text: greet, factIds: [] }];
   // The intro states years: only keep it if a role fact carries the number.
   if (intro && introFact && (!years || introFact.text.includes(String(years)))) msg.push({ text: intro, factIds: [introFact.id] });
   for (const f of top.slice(0, 2)) msg.push({ text: f.text.replace(/\.?$/, "."), factIds: [f.id] });
-  msg.push({ text: en ? "Happy to talk whenever suits you." : "Буду радий(а) поговорити у зручний для вас час.", factIds: [] });
+  msg.push({ text: en ? "Happy to talk whenever suits you." : "Із задоволенням поговорю у зручний для вас час.", factIds: [] });
   return {
     language: en ? "en" : "uk",
     headline: p.headline ?? role,
