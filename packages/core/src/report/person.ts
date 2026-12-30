@@ -9,24 +9,27 @@ const CEFR = ["A1", "A2", "B1", "B2", "C1", "C2"];
 export interface WhatIf {
   label: string;
   extraJobs: number;
+  /** Which vacancies open up, for the picture in the report. */
+  jobs: string[];
 }
 
 /** How many more jobs open up if one thing changes. Only levers the person controls. */
-export function whatIfs(p: ProofProfile, jobs: Job[], base: number, now: Date, windowDays = 30): WhatIf[] {
+export function whatIfs(p: ProofProfile, jobs: Job[], now: Date, windowDays = 30): WhatIf[] {
   const since = now.getTime() - windowDays * 86_400_000;
   const recent = jobs.filter((j) => !j.publishedAt || Date.parse(j.publishedAt) >= since);
-  const count = (q: ProofProfile) => recent.filter((j) => match(q, j).eligible).length;
+  const closed = recent.filter((j) => !match(p, j).eligible);
+  const opens = (label: string, q: ProofProfile): WhatIf => {
+    const ids = closed.filter((j) => match(q, j).eligible).map((j) => j.id);
+    return { label, extraJobs: ids.length, jobs: ids };
+  };
   const out: WhatIf[] = [];
   const en = CEFR.indexOf(p.englishLevel ?? "");
   if (en >= 0 && en < CEFR.length - 1) {
-    out.push({ label: `Англійська ${CEFR.at(en + 1)} замість ${CEFR.at(en)}`, extraJobs: count({ ...p, englishLevel: CEFR.at(en + 1) }) - base });
+    out.push(opens(`Англійська ${CEFR.at(en + 1)} замість ${CEFR.at(en)}`, { ...p, englishLevel: CEFR.at(en + 1) }));
   }
   for (const w of ["hybrid", "onsite"] as Workplace[]) {
     if (p.workplaces.length && !p.workplaces.includes(w)) {
-      out.push({
-        label: w === "hybrid" ? "Готовність до гібриду" : "Готовність працювати в офісі",
-        extraJobs: count({ ...p, workplaces: [...p.workplaces, w] }) - base,
-      });
+      out.push(opens(w === "hybrid" ? "Готовність до гібриду" : "Готовність працювати в офісі", { ...p, workplaces: [...p.workplaces, w] }));
     }
   }
   return out.filter((x) => x.extraJobs > 0).sort((a, b) => b.extraJobs - a.extraJobs);
@@ -59,7 +62,7 @@ export function personReport(
   opts: { now: Date; name?: string; questions?: string[]; top?: number },
 ): { markdown: string; diagnostic: Diagnostic } {
   const d = diagnose(p, jobs, { now: opts.now, strongAt: 65, top: opts.top ?? 10 });
-  const w = whatIfs(p, jobs, d.eligible, opts.now);
+  const w = whatIfs(p, jobs, opts.now);
   const L: string[] = [];
   L.push(`# Діагностика пошуку роботи${opts.name ? `: ${opts.name}` : ""}`, "");
   L.push(`Дані на ${opts.now.toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", year: "numeric" })}, вакансії ${sourceNames(jobs)} за останні ${d.windowDays} днів. Профіль: ${p.headline ?? p.targetRoles.join(", ")}.`, "");

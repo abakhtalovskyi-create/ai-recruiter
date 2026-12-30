@@ -3,20 +3,21 @@
  *   BASE=http://localhost:3000 ADMIN_LINK="<link from scripts/admin.ts>" node scripts/e2e/site.cjs
  * Needs Playwright with Chromium, a running web + worker with a few crawled jobs, and a
  * worker that can parse CVs (a fake CLAUDE_BIN is enough). Creates accounts: use a throwaway database.
+ * SHOTS=<folder> saves every screen. AXE=<path to axe.min.js> also checks accessibility rules.
  */
 const { chromium, devices } = require("playwright");
 const { join } = require("node:path");
 
-const BASE = process.env.BASE ?? "http://localhost:3000", SHOTS = process.env.SHOTS;
+const BASE = process.env.BASE ?? "http://localhost:3000", { SHOTS, AXE } = process.env;
 const CV = join(__dirname, "../concierge/sample/cv.txt");
-const problems = [], stamp = Date.now();
+const problems = [], stamp = Date.now(), iphone = { ...devices["iPhone 13"], defaultBrowserType: undefined };
 let step = "";
 const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
 
 (async () => {
   const b = await chromium.launch({ args: ["--no-proxy-server"] });
   const open = async (opts = {}) => {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, ignoreHTTPSErrors: true, ...opts });
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: "reduce", ...opts });
     const p = await ctx.newPage();
     p.setDefaultTimeout(15000);
     p.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) problems.push(`${step}: console: ${m.text().slice(0, 200)}`); });
@@ -26,76 +27,103 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   const look = async (p, name) => {
     step = name;
     await p.locator("h1").first().waitFor().catch(() => {});
-    check(await p.locator("h1").count() >= 1, "no h1");
+    check(await p.locator("h1").count() === 1, `${await p.locator("h1").count()} h1 headings`);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(wide <= 0, `scrolls sideways by ${wide}px`);
     const bare = await p.evaluate(() => [...document.querySelectorAll("input:not([type=hidden]),select,textarea")].filter((e) => !e.labels?.length && !e.getAttribute("aria-label")).map((e) => e.name));
     check(!bare.length, `fields without a label: ${bare}`);
+    if (AXE) {
+      await p.evaluate(require("node:fs").readFileSync(AXE, "utf8"));
+      const bad = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => `${v.id} x${v.nodes.length}: ${v.nodes[0].target} ${(v.nodes[0].any[0]?.message ?? "").slice(0, 120)}`));
+      bad.forEach((x) => check(false, `axe ${x}`));
+    }
     if (SHOTS) await p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
   };
   const go = async (p, path, name) => { step = name; await p.goto(BASE + path); await look(p, name); };
-  const count = (p, n) => p.locator("p.small", { hasText: new RegExp(`^${n} `) }).first().waitFor();
   const press = (p, text) => p.getByRole("button", { name: text, exact: true }).first().click();
+  const toast = (p, text) => p.locator(".toast", { hasText: text }).waitFor();
+  const amount = async (p, tab) => Number((await p.locator(".seg button", { hasText: tab }).innerText()).match(/\d+/)[0]);
+  const amountIs = (p, tab, n) => p.locator(".seg button", { hasText: new RegExp(`${tab}\\s*${n}$`) }).waitFor();
 
-  // A person: register, upload, confirm facts, report, vacancies, draft, apply, track.
+  // Before an account: the market, and one vacancy checked by its link.
   const p = await open(), email = `olena.${stamp}@example.com`;
   await go(p, "/", "01-home");
-  await go(p, "/app", "02-login-required"); check(p.url().endsWith("/login"), "the cabinet opened without login");
-  await go(p, "/register", "03-register");
+  const all = await p.locator(".fields button").first().innerText();
+  await p.locator(".fields button").nth(1).click(); check(all !== await p.locator(".fields button").nth(1).innerText(), "field filter");
+  await p.locator("#check .link, #check button").filter({ hasText: "," }).first().click(); await p.locator("#check").getByText(/за 30 днів|даних/).first().waitFor(); await look(p, "02-checked");
+  await go(p, "/app", "03-login-required"); check(p.url().endsWith("/login"), "the cabinet opened without login");
+
+  // A person: register, upload, check facts next to the CV, see the market.
+  await go(p, "/register", "04-register");
   await p.getByLabel("Пошта").fill(email); await p.getByLabel("Пароль").fill("test password 1");
-  await press(p, "Зареєструватися"); await p.waitForURL("**/app"); await look(p, "04-first-visit");
-  await go(p, "/app/jobs", "05-jobs-before-cv"); await go(p, "/app/report", "06-report-before-cv");
-  await go(p, "/app/cv", "07-cv");
+  await press(p, "Зареєструватися"); await p.waitForURL("**/app"); await look(p, "05-first-visit");
+  await go(p, "/app/jobs", "06-jobs-before-cv"); await go(p, "/app/report", "07-report-before-cv"); await go(p, "/app/applications", "08-applications-empty");
+  await go(p, "/app/cv", "09-cv");
   await p.locator("#cv").setInputFiles({ name: "photo.txt", mimeType: "text/plain", buffer: Buffer.from("short") });
-  await p.locator("[name=consent]").check(); await press(p, "Завантажити"); await p.waitForURL("**error=scan"); await look(p, "08-cv-error");
-  await p.locator("#cv").setInputFiles(CV); await p.locator("[name=consent]").check(); await press(p, "Завантажити");
-  await p.getByText("Розбираємо резюме").waitFor(); await look(p, "09-parsing");
-  await p.getByRole("link", { name: "Перевірити факти" }).waitFor({ timeout: 30000 }); await look(p, "10-parsed"); // the page updates by itself
-  await p.getByRole("link", { name: "Перевірити факти" }).click(); await p.waitForURL("**/app/profile**"); await look(p, "11-facts");
-  await press(p, "Позначити або зняти всі"); await press(p, "Підтвердити і відкрити звіт"); await p.waitForURL("**/app/report"); await look(p, "12-report");
-  await go(p, "/app", "13-dashboard");
-  await go(p, "/app/jobs", "14-jobs");
-  const before = await p.locator("article.job").count(); check(before > 0, "no vacancies matched");
-  const total = parseInt(await p.locator("p.small").first().innerText(), 10);
-  await p.locator("details.menu summary").first().click(); await press(p, "Не мій рівень"); await count(p, total - 1); await look(p, "15-jobs-skip");
-  await press(p, "Зберегти"); await count(p, total - 2);
-  await go(p, "/app/jobs?show=save", "16-jobs-saved"); check(await p.locator("article.job").count() === 1, "saved vacancy missing");
-  await go(p, "/app/jobs?show=skip", "17-jobs-hidden"); check(await p.locator("article.job").count() === 1, "hidden vacancy missing");
-  await go(p, "/app/jobs?q=zzzz", "18-jobs-empty");
-  await go(p, "/app/jobs", "14-jobs"); await p.locator("article.job h2 a").first().click(); await p.waitForURL("**/app/jobs/*"); await look(p, "19-job");
-  const job = p.url().split("#")[0];
-  await press(p, "Скласти відгук"); await p.locator("#msg").waitFor(); await look(p, "20-draft"); check((await p.locator("#msg").inputValue()).length > 80, "draft too short");
-  await press(p, "Заявку надіслано"); await p.waitForURL("**/app/applications**"); await look(p, "21-applied");
-  await p.locator("details summary").first().click(); await p.getByLabel("Стан").selectOption("interview"); await p.getByLabel("Нотатки").fill("Дзвінок у четвер");
-  await press(p, "Зберегти"); await p.waitForURL("**done=saved"); await look(p, "22-interview"); check(await p.getByText("Дзвінок у четвер").count() > 0, "note not saved");
-  step = "23-prep"; await p.goto(job); await look(p, "23-prep"); check(await p.getByText("Підготовка до інтервʼю").count() > 0, "no interview prep");
-  await go(p, "/app/settings", "24-settings"); await go(p, "/app/billing", "25-billing"); await go(p, "/privacy", "26-privacy"); await go(p, "/app/nothing", "27-404");
-  await go(p, "/admin", "28-admin-hidden"); check(await p.getByText("Такої сторінки немає").count() > 0, "a normal user sees the admin panel");
-  await go(p, "/app/profile", "29-profile"); await p.getByLabel("Гібрид").uncheck(); await press(p, "Зберегти умови"); await p.waitForURL("**done=prefs");
+  await p.locator("[name=consent]").check(); await press(p, "Прочитати резюме"); await p.getByText(/не знайшли тексту|скан/i).first().waitFor(); await look(p, "10-cv-error");
+  await p.locator("#cv").setInputFiles(CV); await p.locator("[name=consent]").check(); await press(p, "Прочитати резюме");
+  await p.getByText("Читаємо детально").waitFor(); await look(p, "11-reading");
+  await p.getByRole("heading", { name: /Це правда/ }).waitFor({ timeout: 40000 }); await look(p, "12-facts"); // the page updates by itself
+  await p.locator(".fact input[type=checkbox]").first().check();
+  for (let i = 0; i < 8 && await p.getByRole("button", { name: "Усе правда" }).count(); i++) { const n = await p.getByRole("button", { name: "Усе правда" }).count(); await press(p, "Усе правда"); await p.waitForFunction((n) => [...document.querySelectorAll("button")].filter((x) => x.textContent === "Усе правда").length < n, n); }
+  await press(p, "Показати мій ринок"); await p.waitForURL("**/app/report"); await look(p, "13-report");
+  await go(p, "/app", "14-overview");
+
+  // Vacancies: save, refuse with a reason, take it back, search.
+  await go(p, "/app/jobs", "15-jobs");
+  const before = await amount(p, "Нові"); check(before > 3, `only ${before} vacancies matched`);
+  await p.locator(".vac").first().click(); await p.waitForURL("**/app/jobs/*"); await look(p, "16-job");
+  const first = p.url();
+  await press(p, "Зберегти"); await amountIs(p, "Збережені", 1);
+  await press(p, "Не те"); await p.locator(".menu button", { hasText: /рівень/i }).click(); await toast(p, "Приховали"); await amountIs(p, "Приховані", 1);
+  await p.waitForURL((u) => String(u) !== first);
+  await p.locator(".toast").getByRole("button", { name: "Повернути" }).click(); await amountIs(p, "Приховані", 0);
+  await p.getByLabel("Пошук за посадою або компанією").fill("zzzz"); await press(p, "Очистити пошук"); await p.locator(".vac").first().waitFor();
+  step = "17-command"; await p.keyboard.press("Control+KeyK"); await p.getByLabel("Що шукаємо").fill("зая"); await p.getByRole("option", { name: /Заявки/ }).waitFor(); await p.keyboard.press("Enter"); await p.waitForURL("**/app/applications");
+
+  // The letter: every sentence has a source, edits stay, applying can be undone.
+  step = "18-draft"; await p.goto(first); await press(p, "Скласти відгук"); await p.locator("#msg").waitFor(); await look(p, "18-draft");
+  check((await p.locator("#msg").innerText()).length > 80, "draft too short");
+  await p.locator("#msg .s").first().focus(); await p.getByText("Звідки це:").waitFor();
+  await press(p, "Редагувати"); await p.getByLabel("Текст відгуку").fill("Добрий день! Це мій власний текст відгуку для перевірки."); await p.waitForTimeout(1500); await p.reload();
+  check(/мій власний текст/.test(await p.getByLabel("Текст відгуку").inputValue()), "the edited letter was lost");
+  await press(p, "Заявку надіслано"); await toast(p, /./); await p.locator(".toast").getByRole("button", { name: "Повернути" }).click(); await p.getByRole("button", { name: "Заявку надіслано" }).waitFor();
+  await press(p, "Заявку надіслано"); await p.getByText("За тиждень підкажемо").waitFor(); await look(p, "19-sent");
+  await go(p, "/app/applications", "20-board");
+  await p.locator(".app-card select").first().selectOption("interview"); await toast(p, /./); await p.locator(".col", { hasText: "Інтерв’ю" }).locator(".app-card").waitFor();
+  await p.locator(".app-card h3 button").first().click(); await p.getByLabel("Нотатки").fill("Дзвінок у четвер"); await p.getByText("Збережено").waitFor(); await look(p, "21-card");
+  await p.keyboard.press("Escape"); await p.reload(); check(await p.getByText("є нотатка").count() === 1, "note not saved");
+  step = "22-prep"; await p.goto(first); await look(p, "22-prep"); check(await p.getByText(/Підготовка|розмов/).count() > 0, "no interview prep");
+
+  await go(p, "/app/settings", "23-settings"); await go(p, "/app/billing", "24-billing"); await go(p, "/privacy", "25-privacy"); await go(p, "/app/nothing", "26-404");
+  await go(p, "/admin", "27-admin-hidden"); check(await p.getByText("Такої сторінки немає").count() > 0, "a normal user sees the admin panel");
+  await go(p, "/app/profile", "28-profile"); await p.locator("label", { hasText: "Гібрид" }).click(); await press(p, "Зберегти умови"); await toast(p, "Умови збережено");
   step = "export"; check((await (await p.request.get(`${BASE}/api/me/export`)).json()).account.email === email, "export");
 
   // The same pages on a phone.
-  const m = await open({ ...devices["iPhone 13"], defaultBrowserType: undefined });
+  const m = await open(iphone);
   await m.context().addCookies(await p.context().cookies());
-  for (const [path, name] of [["/", "home"], ["/app", "dashboard"], ["/app/jobs", "jobs"], [new URL(job).pathname, "job"], ["/app/applications", "applications"], ["/app/report", "report"], ["/app/profile", "profile"], ["/app/cv", "cv"], ["/app/settings", "settings"], ["/app/billing", "billing"]]) await go(m, path, `m-${name}`);
+  for (const [path, name] of [["/", "home"], ["/app", "overview"], ["/app/jobs", "jobs"], [new URL(first).pathname, "job"], ["/app/applications", "applications"], ["/app/report", "report"], ["/app/profile", "profile"], ["/app/cv", "cv"], ["/app/cv/check", "facts"], ["/app/settings", "settings"], ["/app/billing", "billing"], ["/privacy", "privacy"]]) await go(m, path, `m-${name}`);
+  step = "m-more"; await m.goto(`${BASE}/app`); await press(m, "Ще"); await m.locator(".more").getByRole("link", { name: "Профіль" }).click(); await m.waitForURL("**/app/profile");
 
   // Old sessions end when the password changes.
-  await go(p, "/app/settings", "24-settings"); await p.getByLabel("Поточний пароль").fill("test password 1"); await p.getByLabel("Новий пароль").fill("test password 2");
-  await press(p, "Змінити пароль"); await p.waitForURL("**done=password"); step = "sessions"; await m.goto(`${BASE}/app`); check(m.url().endsWith("/login"), "old session still works");
+  await go(p, "/app/settings", "23-settings"); await p.getByLabel("Поточний пароль").fill("test password 1"); await p.getByLabel("Новий пароль").fill("test password 2");
+  await press(p, "Змінити пароль"); await toast(p, /[Пп]ароль/); step = "sessions"; await m.goto(`${BASE}/app`); check(m.url().endsWith("/login"), "old session still works");
 
   if (process.env.ADMIN_LINK) {
     const a = await open(); step = "30-reset"; await a.goto(process.env.ADMIN_LINK); await look(a, "30-reset");
     await a.getByLabel("Придумай пароль").fill("admin password 1"); await press(a, "Зберегти і увійти"); await a.waitForURL("**/app");
-    await go(a, "/admin", "31-admin"); await go(a, "/admin/users", "32-users"); await go(a, "/admin/cv?all=1", "33-cvs"); await go(a, "/admin/jobs", "34-admin-jobs"); await go(a, "/admin/payments", "35-payments");
-    await go(a, "/admin/cv?all=1", "33-cvs"); await a.getByRole("link", { name: "cv.txt" }).first().click(); await a.waitForURL("**/admin/cv/*-*"); await look(a, "36-cv");
-    await go(a, `/admin/users?q=${email}`, "32-users"); await a.getByRole("link", { name: email }).click(); await a.waitForURL("**/admin/users/*"); await look(a, "37-user");
-    await press(a, "Надати"); await a.waitForURL("**done=gift");
-    await press(a, "Створити посилання для нового пароля"); const link = await a.locator("#link").inputValue(); await look(a, "38-user-link");
-    step = "39-new-password"; const r = await open(); await r.goto(link); await r.getByLabel("Придумай пароль").fill("test password 3"); await press(r, "Зберегти і увійти"); await r.waitForURL("**/app");
-    step = "40-block"; await press(a, "Закрити доступ"); await a.waitForURL("**done=blocked"); await r.goto(`${BASE}/app`); check(r.url().endsWith("/login"), "a blocked user is still inside");
-    await press(a, "Відкрити доступ"); await a.waitForURL("**done=unblocked");
-    const am = await open({ ...devices["iPhone 13"], defaultBrowserType: undefined }); await am.context().addCookies(await a.context().cookies());
-    for (const [path, name] of [["/admin", "admin"], ["/admin/users", "users"], ["/admin/jobs", "admin-jobs"], [new URL(a.url()).pathname, "user"]]) await go(am, path, `m-${name}`);
+    await go(a, "/admin", "31-admin"); await go(a, "/admin/users", "32-users"); await go(a, "/admin/jobs", "33-admin-jobs"); await go(a, "/admin/payments", "34-payments");
+    await go(a, "/admin/cv", "35-cvs"); await a.locator(".seg button", { hasText: "Усі" }).click(); await a.locator(".vac", { hasText: email }).first().click(); await a.waitForURL("**/admin/cv/*"); await look(a, "36-cv");
+    await go(a, "/admin/users", "32-users"); await a.getByLabel("Пошук за поштою або посадою").fill(email); await a.locator(".vac", { hasText: email }).click(); await a.waitForURL("**/admin/users/*"); await look(a, "37-user");
+    await press(a, "Надати"); await toast(a, /./);
+    await press(a, "Створити посилання"); const link = await a.locator("#link").inputValue(); await look(a, "38-user-link");
+    step = "39-new-password"; const r = await open(); const to = new URL(link); await r.goto(BASE + to.pathname + to.search); await r.getByLabel("Придумай пароль").fill("test password 3"); await press(r, "Зберегти і увійти"); await r.waitForURL("**/app");
+    step = "40-block"; await press(a, "Закрити доступ"); await a.getByRole("button", { name: "Відкрити доступ" }).waitFor(); await r.goto(`${BASE}/app`); check(r.url().endsWith("/login"), "a blocked user is still inside");
+    await press(a, "Відкрити доступ"); await a.getByRole("button", { name: "Закрити доступ" }).waitFor();
+    step = "41-admin-search"; await a.keyboard.press("Control+KeyK"); await a.getByLabel("Що шукаємо").fill(email); await a.getByRole("option", { name: new RegExp(email) }).click(); await a.waitForURL("**/admin/users/*");
+    const am = await open(iphone); await am.context().addCookies(await a.context().cookies());
+    for (const [path, name] of [["/admin", "admin"], ["/admin/users", "users"], ["/admin/jobs", "admin-jobs"], ["/admin/cv", "cvs"], ["/admin/payments", "payments"], [new URL(a.url()).pathname, "user"]]) await go(am, path, `m-${name}`);
   }
 
   // Delete everything and make sure the login is gone.
@@ -103,7 +131,7 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   await d.goto(`${BASE}/app/settings`); await d.getByText("Видалити акаунт і всі дані").click(); await d.locator("#confirm").fill("видалити"); await press(d, "Видалити все"); await d.waitForURL("**deleted=1");
   await d.goto(`${BASE}/login`); await d.getByLabel("Пошта").fill(`bye.${stamp}@example.com`); await d.getByLabel("Пароль").fill("test password 1"); await press(d, "Увійти"); await d.waitForURL("**error=wrong_password");
   await b.close();
-})().catch((e) => problems.push(`${step}: stopped: ${e.message.split("\n").slice(0, 3).join(" ")}`)).finally(() => {
+})().catch((e) => problems.push(`${step}: stopped: ${e.message.split("\n").slice(0, 4).join(" ")}`)).finally(() => {
   console.log(problems.length ? `${problems.length} problems\n${problems.join("\n")}` : "all good");
   process.exit(problems.length ? 1 : 0);
 });

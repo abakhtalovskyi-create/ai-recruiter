@@ -10,6 +10,8 @@ export const PLANS = {
   copilot_month: { name: "AI-рекрутер, місяць", uah: 399, days: 30 },
 } as const;
 export type Plan = keyof typeof PLANS;
+/** What people can buy now. sprint30 gives nothing copilot_month does not, so it stays off sale until it does. */
+export const ON_SALE: Plan[] = ["copilot_month"];
 
 export const PAY_URL = "https://secure.wayforpay.com/pay";
 const hmac = (parts: (string | number)[], secret: string) => createHmac("md5", secret).update(parts.join(";")).digest("hex");

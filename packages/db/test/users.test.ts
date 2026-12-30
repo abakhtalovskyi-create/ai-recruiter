@@ -3,8 +3,8 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type CvExtraction } from "@air/core";
 import {
-  type Sql, accessUntil, applyExtraction, changePassword, claimCv, confirmFacts, createCvUpload, createReset, cvFailed, decide, decisionMap, deleteLogin,
-  ensureProfile, giftAccess, listCvs, listJobs, listOrders, listQueries, listUsers, loadProfile, login, migrate, overview, register, requestTask,
+  type Sql, accessUntil, activation, addFact, applyExtraction, attention, daily, feed, people, replyCoverage, changePassword, claimCv, confirmFacts, createCvUpload, createReset, cvFailed, decide, decisionMap, deleteLogin, editDraft, editFact,
+  ensureProfile, giftAccess, listApplications, listCvs, loadDraft, markApplied, removeFact, restoreStatus, saveDraft, sentThisWeek, setConfirmed, setStatus, unapply, listJobs, listOrders, listQueries, listUsers, loadProfile, login, migrate, overview, register, requestTask,
   requeueStuckCvs, resetValid, retryCv, saveJobs, savePreferences, saveQuery, sessionAccount, setAdmin, setBlocked, sourceHealth, takeTasks, useReset,
 } from "../src/index.js";
 
@@ -133,6 +133,32 @@ describe("cv queue", () => {
     expect(q).toMatchObject({ targetRoles: ["Backend Developer"], workplaces: ["remote"], salaryFloor: { amount: 36000 } });
   });
 
+  it("keeps the search form filled in while the CV was being read", async () => {
+    const u = await user("early@example.com");
+    await savePreferences(sql, u.id, { targetRoles: ["Data Engineer"], workplaces: ["onsite"], workAuthorization: ["PL"], locations: ["Lviv"], seniority: "senior" });
+    await applyExtraction(sql, await upload(u.id), extraction);
+    expect(await loadProfile(sql, u.id)).toMatchObject({ targetRoles: ["Data Engineer"], workplaces: ["onsite"], workAuthorization: ["PL"], locations: ["Lviv"], seniority: "senior" });
+  });
+
+  it("keeps facts the person corrected or added, and their proof, after a new CV", async () => {
+    const u = await user("own@example.com"), other = await user("not-own@example.com");
+    await applyExtraction(sql, await upload(u.id), extraction);
+    const f = (await loadProfile(sql, u.id))!.facts[0]!, n = extraction.facts.length;
+    expect(await editFact(sql, other.id, f.id, "someone else's words")).toBe(false);
+    expect(await editFact(sql, u.id, f.id, "Виправлений факт про Kubernetes")).toBe(true);
+    const added = (await addFact(sql, u.id, "project", "Зробила бота на Python і Terraform"))!;
+    expect(await addFact(sql, u.id, "skill" as never, "не можна так")).toBeUndefined();
+    await applyExtraction(sql, await upload(u.id), extraction);
+    const p = (await loadProfile(sql, u.id))!;
+    expect(p.facts).toHaveLength(n + 1);
+    expect(p.facts.filter((x) => x.confirmed).map((x) => x.text).sort()).toEqual(["Виправлений факт про Kubernetes", "Зробила бота на Python і Terraform"]);
+    expect(p.skills.find((s) => s.key === "terraform")?.proof).toEqual([added]);
+    expect(await setConfirmed(sql, u.id, p.facts.map((x) => x.id), true)).toBe(n + 1);
+    expect(await removeFact(sql, other.id, added)).toBe(false);
+    expect(await removeFact(sql, u.id, added)).toBe(true);
+    expect((await loadProfile(sql, u.id))!.skills.find((s) => s.key === "terraform")?.proof).toEqual([]);
+  });
+
   it("lets the newest CV win when an older one is parsed later", async () => {
     const u = await user("race@example.com");
     const older = await upload(u.id);
@@ -140,6 +166,30 @@ describe("cv queue", () => {
     await applyExtraction(sql, await upload(u.id), { ...extraction, headline: "New one" });
     await applyExtraction(sql, older, { ...extraction, headline: "Old one" });
     expect((await loadProfile(sql, u.id))!.headline).toBe("New one");
+  });
+});
+
+describe("applications on the site", () => {
+  it("keeps the edited text, takes a status change back, and undoes a mistaken application", async () => {
+    const u = await user("board@example.com"), id = "djinni:djinni:board1";
+    await saveJobs(sql, [{ id, source: "djinni", board: "djinni", externalId: "board1", company: "A", title: "Python Developer", url: "https://djinni.co/jobs/1/", locations: [], workplace: "remote", description: "Python" }]);
+    await saveDraft(sql, u.id, id, { language: "uk", headline: "h", cvLines: [], message: [{ text: "Перше.", factIds: [] }], dropped: [], source: "template" });
+    expect(await editDraft(sql, u.id, id, "Мій текст з «лапками» і 'апострофом'")).toBe(true);
+    expect((await loadDraft(sql, u.id, id))!.edited).toBe("Мій текст з «лапками» і 'апострофом'");
+    const sent = new Date(Date.now() - 3 * 86_400_000), app = await markApplied(sql, u.id, id, "djinni", sent);
+    expect((await sql`select cover_letter from applications where id = ${app}`)[0]!.cover_letter[0].text).toContain("Мій текст");
+    const [a] = await listApplications(sql, u.id);
+    await setStatus(sql, u.id, app, "interview");
+    const before = { status: a!.status, statusChangedAt: a!.statusChangedAt.toISOString(), remindAt: a!.remindAt!.toISOString() };
+    expect(await restoreStatus(sql, u.id, app, { ...before, statusChangedAt: "nonsense" })).toBe(false);
+    expect(await restoreStatus(sql, u.id, app, before)).toBe(true);
+    expect((await listApplications(sql, u.id))[0]).toEqual(a);
+    expect(await sentThisWeek(sql, u.id)).toBeLessThanOrEqual(1);
+    await editDraft(sql, u.id, id, "  ");
+    expect((await loadDraft(sql, u.id, id))!.edited).toBeUndefined();
+    await unapply(sql, u.id, id);
+    expect(await listApplications(sql, u.id)).toHaveLength(0);
+    await sql`delete from jobs where id = ${id}`;
   });
 });
 
@@ -162,6 +212,35 @@ describe("admin", () => {
     expect((await listOrders(sql, { userId: u.id })).map((o) => o.plan)).toEqual(["gift", "gift"]);
   });
 
+  it("shows where every person stopped, what needs a look, and what just happened", async () => {
+    const stage = async (id: string) => (await people(sql)).find((p) => p.id === id)?.stage;
+    const u = await user("path@example.com"), before = await activation(sql);
+    expect(await stage(u.id)).toBe("registered");
+    const cv = await createCvUpload(sql, { userId: u.id, fileName: "path.txt", mime: "text/plain", storagePath: "p", text: "text" });
+    expect(await stage(u.id)).toBe("cv");
+    await sql`update cv_uploads set status = 'failed', error = 'no text' where id = ${cv}`;
+    const mine = async () => (await attention(sql)).filter((a) => a.userId === u.id).map((a) => a.kind);
+    expect(await mine()).toEqual(["cv_failed"]);
+    await sql`update cv_uploads set status = 'parsed' where id = ${cv}`;
+    await applyExtraction(sql, cv, extraction);
+    expect(await mine()).toEqual([]);
+    await sql`update facts set created_at = now() - interval '2 days' where user_id = ${u.id}`;
+    expect(await mine()).toEqual(["stuck"]);
+    const ids = (await loadProfile(sql, u.id))!.facts.map((f) => f.id);
+    await setConfirmed(sql, u.id, ids, true); await setConfirmed(sql, u.id, ids, true);
+    expect(await mine()).toEqual([]);
+    expect(await stage(u.id)).toBe("facts");
+    // Counted once the first day is over, and only when they made it within that day.
+    await sql`update auth.users set created_at = now() - interval '25 hours' where id = ${u.id}`;
+    expect(await activation(sql)).toEqual({ of: before.of + 1, done: before.done });
+    await sql`update events set at = now() - interval '5 hours' where user_id = ${u.id}`;
+    expect(await activation(sql)).toEqual({ of: before.of + 1, done: before.done + 1 });
+    const items = (await feed(sql, 50)).filter((f) => f.userId === u.id).map((f) => f.kind);
+    expect(items.sort()).toEqual(["confirmed", "cv", "registered"]);
+    expect(await daily(sql, 3)).toHaveLength(3);
+    expect((await people(sql)).some((p) => p.email === "boss@example.com")).toBe(false);
+  });
+
   it("searches users without treating % as a wildcard", async () => {
     expect((await listUsers(sql, { q: "gift@" })).rows).toHaveLength(1);
     expect((await listUsers(sql, { q: "%" })).total).toBe(0);
@@ -176,6 +255,7 @@ describe("admin", () => {
     await saveQuery(sql, { source: "nope", query: "x", pages: 1, active: true });
     expect((await listQueries(sql)).find((q) => q.query === "Rust")).toMatchObject({ pages: 20, active: true });
     expect((await sourceHealth(sql)).find((s) => s.source === "djinni")).toMatchObject({ open: 1, lastOk: null });
+    expect(await replyCoverage(sql)).toEqual([{ level: null, jobs: 1 }]);
     expect(await requestTask(sql, "crawl_djinni")).toBe(true);
     expect(await requestTask(sql, "crawl_djinni")).toBe(false);
     expect(await takeTasks(sql)).toEqual(["crawl_djinni"]);

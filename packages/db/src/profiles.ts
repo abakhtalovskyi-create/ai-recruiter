@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CvExtraction, Fact, ProofProfile, Skill } from "@air/core";
+import { type CvExtraction, type Fact, type ProofProfile, type Skill, extractSkills, skillName } from "@air/core";
 import type { Sql } from "./client.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -90,6 +90,53 @@ export async function confirmFacts(sql: Sql, userId: string, confirmedIds: strin
   return r.count;
 }
 
+/** One block of facts at a time, without touching the others. */
+export async function setConfirmed(sql: Sql, userId: string, factIds: string[], on: boolean): Promise<number> {
+  const ids = factIds.filter((id) => UUID.test(id));
+  if (!ids.length) return 0;
+  const n = (await sql`update facts set confirmed = ${on} where user_id = ${userId} and id = any(${ids}::uuid[])`).count;
+  // The moment the product starts working for a person; the admin panel counts it.
+  if (on && n) await sql`insert into events (user_id, name) select ${userId}, 'facts_confirmed' where not exists (select 1 from events where user_id = ${userId} and name = 'facts_confirmed')`;
+  return n;
+}
+
+/** Skills named in the person's own words now have this fact as proof. */
+async function proveSkills(sql: Sql, userId: string, factId: string, text: string): Promise<void> {
+  const keys = extractSkills(text);
+  await sql`update profile_skills set proof = array_remove(proof, ${factId}::uuid) where user_id = ${userId} and not (skill_key = any(${keys}))`;
+  for (const k of keys) await sql`insert into profile_skills (user_id, skill_key, name, proof) values (${userId}, ${k}, ${skillName(k)}, array[${factId}::uuid])
+    on conflict (user_id, skill_key) do update set proof = case when ${factId}::uuid = any(profile_skills.proof) then profile_skills.proof else profile_skills.proof || ${factId}::uuid end`;
+}
+const answer = (text: string) => [{ type: "user_answer", ref: text }];
+
+/** The person corrected a fact. Their word is the evidence now, and it counts as confirmed. */
+export async function editFact(sql: Sql, userId: string, id: string, text: string): Promise<boolean> {
+  const t = text.trim().replace(/\s+/g, " ").slice(0, 600);
+  if (!UUID.test(id) || t.length < 5) return false;
+  const r = await sql`update facts set text = ${t}, confirmed = true, evidence = evidence || ${sql.json(answer(t) as never)} where id = ${id} and user_id = ${userId}`;
+  if (r.count) await proveSkills(sql, userId, id, t);
+  return r.count === 1;
+}
+
+const FACTS_MAX = 120;
+/** Something true that the CV does not say. */
+export async function addFact(sql: Sql, userId: string, kind: Fact["kind"], text: string): Promise<string | undefined> {
+  const t = text.trim().replace(/\s+/g, " ").slice(0, 600);
+  if (t.length < 5 || !["role", "achievement", "project", "education", "certification"].includes(kind)) return undefined;
+  const id = randomUUID();
+  const r = await sql`insert into facts (id, user_id, kind, text, evidence, confirmed) select ${id}, ${userId}, ${kind}, ${t}, ${sql.json(answer(t) as never)}, true
+    where (select count(*) from facts where user_id = ${userId}) < ${FACTS_MAX}`;
+  if (!r.count) return undefined;
+  await proveSkills(sql, userId, id, t);
+  return id;
+}
+
+export async function removeFact(sql: Sql, userId: string, id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  await sql`update profile_skills set proof = array_remove(proof, ${id}::uuid) where user_id = ${userId}`;
+  return (await sql`delete from facts where id = ${id} and user_id = ${userId}`).count === 1;
+}
+
 export async function createCvUpload(sql: Sql, u: { userId: string; fileName: string; mime: string; storagePath: string; text?: string }): Promise<string> {
   const [r] = await sql<{ id: string }[]>`insert into cv_uploads ${sql({
     user_id: u.userId, file_name: u.fileName, mime: u.mime, storage_path: u.storagePath,
@@ -106,6 +153,7 @@ export async function setCvExtraction(sql: Sql, id: string, x: CvExtraction | { 
 /** Deletes everything we hold about the user (profile cascades to facts, matches, uploads...). */
 export async function deleteUserData(sql: Sql, userId: string): Promise<string[]> {
   const paths = (await sql<{ storage_path: string }[]>`select storage_path from cv_uploads where user_id = ${userId}`).map((r) => r.storage_path);
+  await sql`delete from events where user_id = ${userId}`;
   await sql`delete from profiles where user_id = ${userId}`;
   return paths; // caller removes these objects from storage
 }

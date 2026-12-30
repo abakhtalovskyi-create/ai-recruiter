@@ -1,15 +1,20 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { SKIP_REASONS, type ProofProfile, type Workplace, match } from "@air/core";
+import { type Fact, SKIP_REASONS, type ProofProfile, type Workplace, match, normalise } from "@air/core";
 import {
-  changePassword, confirmFacts, createCvUpload, decide, deleteLogin, deleteUserData, hasAccess, loadProfile, login, markApplied, register,
-  rowToJob, saveDraft, savePreferences, setNotes, setStatus, useReset,
+  type AppStatus, type StatusBefore, addFact, changePassword, createCvUpload, decide, deleteLogin, deleteUserData, editDraft, editFact, followedUp, hasAccess,
+  listApplications, loadProfile, login, markApplied, register, removeFact, restoreStatus, rowToJob, saveDraft, savePreferences, setConfirmed, setNotes, setStatus,
+  unapply, useReset,
 } from "@air/db";
+import type { Found } from "@/components/shell";
 import { clientIp, requireUser, signOut, startSession } from "@/lib/auth";
 import { cvText, MAX_BYTES, ReadError } from "@/lib/cv-text";
+import { type CheckState, checkVacancy } from "@/lib/check";
 import { sql } from "@/lib/db";
 import { confirmedOnly, makeDraft } from "@/lib/draft";
+import { currentJobs } from "@/lib/jobs";
+import { toRow } from "@/lib/rows";
 import { putCv, removeCvs } from "@/lib/storage";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -83,31 +88,57 @@ const list = (v: FormDataEntryValue | null) => String(v ?? "").split(/[,\n]/).ma
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 const SENIORITY = ["intern", "junior", "mid", "senior", "lead", "manager"];
 
-export async function savePrefs(form: FormData): Promise<void> {
-  const user = await requireUser();
-  const p = await loadProfile(sql, user.id);
-  if (!p?.facts.length) redirect("/app");
-  const targetRoles = list(form.get("roles")).slice(0, 5);
-  const workplaces = form.getAll("workplace").map(String).filter((w): w is Workplace => ["remote", "hybrid", "onsite"].includes(w));
-  if (!targetRoles.length) return back("/app/profile", "roles");
-  if (!workplaces.length) return back("/app/profile", "workplace");
+function prefsFrom(form: FormData) {
   const en = str(form, "english"), sen = str(form, "seniority"), floor = Number(form.get("salary") || 0);
-  await savePreferences(sql, user.id, {
-    targetRoles, workplaces,
+  return {
+    targetRoles: list(form.get("roles")).slice(0, 5),
+    workplaces: form.getAll("workplace").map(String).filter((w): w is Workplace => ["remote", "hybrid", "onsite"].includes(w)),
     seniority: SENIORITY.includes(sen) ? (sen as ProofProfile["seniority"]) : undefined,
     englishLevel: LEVELS.includes(en) ? en : undefined,
     workAuthorization: [...new Set([...form.getAll("auth").map(String), ...list(form.get("auth_other"))].map((c) => c.toUpperCase()))].filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 40),
     locations: list(form.get("city")).slice(0, 3),
     salaryFloor: floor > 0 && floor < 1_000_000 ? { amount: Math.round(floor * 12), currency: "USD" } : undefined, // form is monthly, store yearly
-  });
-  redirect("/app/profile?done=prefs");
+  };
 }
 
-export async function saveFacts(form: FormData): Promise<void> {
+/** What to look for. Works before the CV is read too: the answers wait for it. */
+export async function savePrefs(form: FormData): Promise<{ error?: string }> {
+  const user = await requireUser(), prefs = prefsFrom(form);
+  if (!prefs.targetRoles.length) return { error: "Вкажи хоча б одну посаду." };
+  if (!prefs.workplaces.length) return { error: "Обери хоча б один формат роботи." };
+  await savePreferences(sql, user.id, prefs);
+  revalidatePath("/app", "layout");
+  return {};
+}
+
+/** How many open vacancies pass the conditions in the form, before saving them. */
+export async function countPrefs(form: FormData): Promise<number> {
+  const user = await requireUser(), prefs = prefsFrom(form);
+  if (!prefs.targetRoles.length || !prefs.workplaces.length) return 0;
+  const p = await loadProfile(sql, user.id);
+  const who: ProofProfile = { ...p!, ...prefs, facts: [], skills: [] };
+  return (await currentJobs()).filter((j) => match(who, j).eligible).length;
+}
+
+export async function confirmFactsNow(ids: string[], on: boolean): Promise<void> {
   const user = await requireUser();
-  const n = await confirmFacts(sql, user.id, form.getAll("fact").map(String));
-  if (!n) return back("/app/profile", "facts");
-  redirect("/app/report");
+  await setConfirmed(sql, user.id, ids.map(String).slice(0, 200), !!on);
+  revalidatePath("/app", "layout");
+}
+export async function editFactNow(id: string, text: string): Promise<boolean> {
+  const user = await requireUser(), ok = await editFact(sql, user.id, String(id), String(text));
+  revalidatePath("/app", "layout");
+  return ok;
+}
+export async function addFactNow(kind: string, text: string): Promise<boolean> {
+  const user = await requireUser(), id = await addFact(sql, user.id, String(kind) as Fact["kind"], String(text));
+  revalidatePath("/app", "layout");
+  return !!id;
+}
+export async function removeFactNow(id: string): Promise<void> {
+  const user = await requireUser();
+  await removeFact(sql, user.id, String(id));
+  revalidatePath("/app", "layout");
 }
 
 export async function deleteMe(form: FormData): Promise<void> {
@@ -127,51 +158,89 @@ async function jobAndProfile(userId: string, jobId: string) {
   if (!row || !p?.facts.some((f) => f.confirmed)) redirect("/app");
   return { job: rowToJob(row as never), profile: confirmedOnly(p) };
 }
-const jobPath = (id: string) => `/app/jobs/${encodeURIComponent(id)}`;
-
-export async function generateDraft(form: FormData): Promise<void> {
+export async function draftNow(id: string): Promise<{ error?: string }> {
   const user = await requireUser();
-  const id = str(form, "job");
   const { job, profile } = await jobAndProfile(user.id, id);
   if (!(await hasAccess(sql, user.id))) redirect("/app/billing?need=1");
   const [n] = await sql<{ n: number }[]>`select count(*)::int as n from events where user_id = ${user.id} and name = 'draft' and at > now() - interval '24 hours'`;
-  if (n!.n >= DRAFTS_PER_DAY) return back(jobPath(id), "limit");
+  if (n!.n >= DRAFTS_PER_DAY) return { error: "На сьогодні ліміт текстів вичерпано. Спробуй завтра." };
   await sql`insert into events (user_id, name) values (${user.id}, 'draft')`;
-  await saveDraft(sql, user.id, id, await makeDraft(profile, job));
-  // Same address, so there is nothing to navigate to: re-render it with the new text.
-  revalidatePath(jobPath(id));
-}
-
-/** Skip (with a reason) or save a vacancy; the ranking learns from both. */
-export async function decideJob(form: FormData): Promise<void> {
-  const user = await requireUser();
-  const id = str(form, "job"), what = str(form, "decision"), reason = str(form, "reason");
-  const { job, profile } = await jobAndProfile(user.id, id);
-  await decide(sql, user.id, match(profile, job), what === "skip" || what === "save" ? what : null, what === "skip" && reason in SKIP_REASONS ? reason : undefined);
+  try { await saveDraft(sql, user.id, id, await makeDraft(profile, job)); }
+  catch (e) { console.error("draft", id, e); return { error: "Не вдалося скласти текст. Спробуй ще раз за хвилину." }; }
   revalidatePath("/app", "layout");
-  const to = str(form, "back");
-  redirect(/^\/app\/jobs(\?|$)/.test(to) ? to : jobPath(id));
+  return {};
 }
 
-export async function applied(form: FormData): Promise<void> {
+/** Skip (with a reason), save, or take the choice back; the ranking learns from both. */
+export async function decideNow(id: string, what: "skip" | "save" | null, reason?: string): Promise<void> {
   const user = await requireUser();
-  const id = str(form, "job");
-  const [row] = await sql<{ source: string }[]>`select source from jobs where id = ${id}`;
-  if (!row) redirect("/app");
-  await markApplied(sql, user.id, id, row.source === "djinni" ? "djinni" : row.source === "jooble" ? "jooble" : "manual");
-  redirect("/app/applications?done=applied");
+  const { job, profile } = await jobAndProfile(user.id, String(id));
+  await decide(sql, user.id, match(profile, job), what === "skip" || what === "save" ? what : null, what === "skip" && reason && reason in SKIP_REASONS ? reason : undefined);
+  revalidatePath("/app", "layout");
 }
 
-export async function updateApplication(form: FormData): Promise<void> {
+export async function applyNow(id: string): Promise<void> {
   const user = await requireUser();
-  const status = str(form, "status"), id = str(form, "app");
-  if ((STATUSES as readonly string[]).includes(status) && status !== str(form, "was")) await setStatus(sql, user.id, id, status as (typeof STATUSES)[number]);
-  await setNotes(sql, user.id, id, str(form, "notes"));
-  redirect("/app/applications?done=saved");
+  const [row] = await sql<{ source: string }[]>`select source from jobs where id = ${String(id)}`;
+  if (!row) return;
+  await markApplied(sql, user.id, String(id), row.source === "djinni" ? "djinni" : row.source === "jooble" ? "jooble" : "manual");
+  revalidatePath("/app", "layout");
+}
+export async function unapplyNow(id: string): Promise<void> {
+  const user = await requireUser();
+  await unapply(sql, user.id, String(id));
+  revalidatePath("/app", "layout");
+}
+
+export async function editDraftNow(id: string, text: string): Promise<boolean> {
+  const user = await requireUser();
+  return editDraft(sql, user.id, String(id), String(text));
+}
+
+/** Moves an application and says where it was, so the move can be taken back with the same day count. */
+export async function moveApp(id: string, status: string): Promise<StatusBefore | null> {
+  const user = await requireUser();
+  if (!(STATUSES as readonly string[]).includes(status)) return null;
+  const was = (await listApplications(sql, user.id)).find((a) => a.id === id);
+  if (!was || !(await setStatus(sql, user.id, was.id, status as AppStatus))) return null;
+  revalidatePath("/app", "layout");
+  return { status: was.status, statusChangedAt: was.statusChangedAt.toISOString(), remindAt: was.remindAt?.toISOString() ?? null };
+}
+export async function moveBack(id: string, before: StatusBefore): Promise<void> {
+  const user = await requireUser();
+  if ((STATUSES as readonly string[]).includes(before?.status)) await restoreStatus(sql, user.id, String(id), before);
+  revalidatePath("/app", "layout");
+}
+export async function followedUpNow(id: string): Promise<void> {
+  const user = await requireUser();
+  await followedUp(sql, user.id, String(id));
+  revalidatePath("/app", "layout");
+}
+export async function saveNotesNow(id: string, notes: string): Promise<void> {
+  const user = await requireUser();
+  await setNotes(sql, user.id, String(id), String(notes));
+  revalidatePath("/app/applications");
+}
+
+/** Search from anywhere in the cabinet: vacancies that suit the person first, then the rest of the market. */
+export async function findNow(q: string): Promise<Found[]> {
+  const user = await requireUser(), words = normalise(String(q).slice(0, 80)).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const p = await loadProfile(sql, user.id);
+  if (!p?.facts.some((f) => f.confirmed)) return [];
+  const mine = confirmedOnly(p);
+  const hits = (await currentJobs()).filter((j) => { const t = normalise(`${j.title} ${j.company}`); return words.every((w) => t.includes(w)); }).slice(0, 200);
+  return hits.map((job) => ({ job, m: match(mine, job) })).sort((a, b) => Number(b.m.eligible) - Number(a.m.eligible) || b.m.score - a.m.score).slice(0, 8)
+    .map(({ job, m }) => { const r = toRow({ job, match: m }); return { href: `/app/jobs/${encodeURIComponent(job.id)}`, title: job.title, note: `${job.company}. ${r.line}`, kind: m.eligible ? "Підходить" : "Не твої умови" }; });
 }
 
 export async function stopTelegram(): Promise<void> {
   const user = await requireUser();
   await sql`update profiles set telegram_chat_id = null where user_id = ${user.id}`;
   redirect("/app/settings?done=telegram");
+}
+
+/** Open to everyone: the check on the first page. */
+export async function check(_: CheckState, form: FormData): Promise<CheckState> {
+  return checkVacancy(str(form, "url").slice(0, 400));
 }

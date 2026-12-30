@@ -2,8 +2,9 @@
 import { redirect } from "next/navigation";
 import { CvExtraction } from "@air/core";
 import {
-  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, logAdmin, requestTask, retryCv, saveQuery, setBlocked,
+  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, listUsers, logAdmin, requestTask, retryCv, saveQuery, setBlocked,
 } from "@air/db";
+import type { Found } from "@/components/shell";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { removeCvs } from "@/lib/storage";
@@ -76,6 +77,21 @@ export async function applyByHand(form: FormData): Promise<void> {
   redirect("/admin/cv?done=applied");
 }
 
+/** Every CV that failed goes back to the queue, for when the cause was on our side. */
+export async function retryAll(): Promise<void> {
+  const admin = await requireAdmin();
+  const rows = await sql<{ id: string }[]>`select id from cv_uploads where status = 'failed' and text is not null limit 200`;
+  for (const r of rows) await retryCv(sql, r.id);
+  if (rows.length) await logAdmin(sql, admin.id, "cv_retry_all", String(rows.length));
+  redirect("/admin/cv?done=retry");
+}
+
+export async function findPeople(q: string): Promise<Found[]> {
+  await requireAdmin();
+  const { rows } = await listUsers(sql, { q: String(q).slice(0, 80), size: 8 });
+  return rows.map((u) => ({ href: `/admin/users/${u.id}`, title: u.email, note: u.headline ?? "без резюме", kind: "Людина" }));
+}
+
 const TASKS: TaskKind[] = ["crawl_djinni", "enrich_djinni", "crawl_jooble"];
 
 export async function runTask(form: FormData): Promise<void> {
@@ -90,7 +106,7 @@ export async function updateQuery(form: FormData): Promise<void> {
   const q = { source: str(form, "source"), query: str(form, "query"), pages: Number(str(form, "pages")), active: form.get("active") === "on" };
   await saveQuery(sql, q);
   await logAdmin(sql, admin.id, "query", `${q.source}: ${q.query}`.slice(0, 120));
-  redirect("/admin/jobs?done=query#queries");
+  redirect("/admin/jobs?done=query");
 }
 
 /** Takes a vacancy down for everyone; the next crawl brings it back only if the source still shows it. */

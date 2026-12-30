@@ -213,3 +213,11 @@ export async function djinni(q: DjinniQuery, fetch: Fetch): Promise<Job[]> {
   }
   return [...seen.values()];
 }
+
+/** One vacancy page: the posting itself plus its counters. Undefined when the page is not a vacancy. */
+export function djinniPosting(html: string, now: Date): Job | undefined {
+  const [job] = parseDjinniList(html);
+  if (!job) return undefined;
+  const { publishedAt, ...sig } = parseDjinniDetail(html, now);
+  return { ...job, publishedAt: publishedAt ?? job.publishedAt, signals: { ...job.signals, ...sig } };
+}

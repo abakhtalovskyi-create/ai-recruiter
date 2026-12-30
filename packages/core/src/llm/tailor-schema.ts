@@ -31,7 +31,11 @@ export interface Draft {
   /** Lines the ledger guard removed, with why. Shown to us, never sent. */
   dropped: { where: "cv" | "message"; text: string; issues: LedgerIssue["code"][] }[];
   source: "claude" | "template";
+  /** The person's own version of the message; when present, this is what gets sent. */
+  edited?: string;
 }
+
+export const draftText = (d: Pick<Draft, "message" | "edited">): string => d.edited ?? d.message.map((l) => l.text).join(" ");
 
 export function tailorPrompt(p: ProofProfile, job: Job): string {
   const facts = p.facts.filter((f) => f.confirmed).map((f) => `<fact id="${f.id}" kind="${f.kind}">${f.text}</fact>`).join("\n");

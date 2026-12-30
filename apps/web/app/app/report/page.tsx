@@ -1,33 +1,74 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { type CvExtraction, personReport } from "@air/core";
+import { type Blocker, type CvExtraction, blockerKind, diagnose, levelView, match, plural, skillName, whatIfs, yearsText } from "@air/core";
 import { loadProfile } from "@air/db";
+import { Chances, Market } from "@/components/pictures";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { confirmedOnly } from "@/lib/draft";
 import { currentJobs } from "@/lib/jobs";
-import { renderMarkdown } from "@/lib/markdown";
+import { rankedFor } from "@/lib/ranked";
+import { toRow } from "@/lib/rows";
+import { SENIORITY } from "@/lib/ui";
 
 export const metadata: Metadata = { title: "Звіт" };
+const WHY: Record<Blocker, string> = { format: "інший формат", level: "інший рівень", english: "вища англійська", country: "інша країна", salary: "мала зарплата", role: "інша посада" };
+const ORDER: Blocker[] = ["english", "format", "level", "salary", "country", "role"];
+const money = (y: number) => `$${Math.round(y / 12).toLocaleString("uk-UA")}`;
 
 export default async function Report() {
-  const user = await requireUser();
-  const p = await loadProfile(sql, user.id);
-  if (!p?.facts.some((f) => f.confirmed)) {
-    return <><h1>Звіт</h1><div className="card"><p>Звіт зʼявиться, щойно ти завантажиш резюме і підтвердиш факти.</p><Link className="btn" href="/app">Продовжити</Link></div></>;
-  }
-  const [x] = await sql<{ extraction: CvExtraction | null }[]>`select extraction from cv_uploads where user_id = ${user.id} and extraction is not null order by created_at desc limit 1`;
+  const user = await requireUser(), p = await loadProfile(sql, user.id);
+  if (!p?.facts.some((f) => f.confirmed)) return <div className="page"><div className="head"><h1>Звіт</h1></div><div className="blank"><h2>Спершу резюме</h2><p>Звіт порівнює тебе з усіма відкритими вакансіями. Для цього потрібні резюме і хоча б кілька підтверджених фактів.</p><Link className="btn" href="/app">Продовжити</Link></div></div>;
   const jobs = await currentJobs();
-  if (!jobs.length) return <><h1>Звіт</h1><div className="card"><p>Ще не зібрали вакансії, тому порівнювати поки ні з чим. Зазирни за кілька годин.</p></div></>;
-  const { markdown, diagnostic } = personReport(confirmedOnly(p), jobs, { now: new Date(), questions: x?.extraction?.gaps_to_ask });
+  if (!jobs.length) return <div className="page"><div className="head"><h1>Звіт</h1></div><div className="blank"><h2>Ще збираємо вакансії</h2><p>Порівнювати поки ні з чим. Зазирни за кілька годин.</p></div></div>;
+
+  const now = new Date(), mine = confirmedOnly(p), d = diagnose(mine, jobs, { now, strongAt: 65 });
+  const [{ items, decisions }, [x]] = await Promise.all([rankedFor(p), sql<{ extraction: CvExtraction | null }[]>`select extraction from cv_uploads where user_id = ${user.id} and extraction is not null order by created_at desc limit 1`]);
+  const fit: string[] = [], why = new Map<Blocker, string[]>();
+  for (const j of jobs) {
+    const m = match(mine, j);
+    if (m.eligible) { fit.push(j.id); continue; }
+    const kinds = m.blockers.map(blockerKind), k = [...ORDER].reverse().find((o) => kinds.includes(o))!;
+    why.set(k, [...(why.get(k) ?? []), j.id]);
+  }
+  const rows = items.filter((i) => decisions.get(i.job.id)?.decision !== "skip").map((i) => toRow(i)), start = rows.filter((r) => r.tier === "start");
+  const ifs = whatIfs(mine, jobs, now).map((w) => ({ label: w.label, ids: w.jobs })).filter((w) => w.ids.length);
+  const lv = levelView(mine, jobs, now), questions = x?.extraction?.gaps_to_ask ?? [], maxGap = Math.max(1, ...d.topGaps.map((g) => g.jobs));
+  const plan = [
+    start.length ? { t: `Подайся на ${Math.min(5, start.length)} з ${start.length}, де відповідають`, n: "По одній на день, з текстом під кожну.", href: "/app/jobs", b: "До списку" } : { t: "Подайся на 5 вакансій із найкращим збігом", n: "Дані про відповіді ще збираються, тому дивися на збіг.", href: "/app/jobs", b: "До списку" },
+    d.proveNext[0] && { t: `Додай приклад для ${skillName(d.proveNext[0].skill)}`, n: `Цю навичку просять у ${d.proveNext[0].jobs} ${plural(d.proveNext[0].jobs, "вакансії", "вакансіях", "вакансіях")}, а в резюме вона лише в переліку.`, href: "/app/profile#facts", b: "Додати факт" },
+    questions[0] && { t: "Дай відповідь на запитання до резюме", n: questions[0], href: "/app/profile#facts", b: "Уточнити" },
+  ].filter((s) => !!s);
   return (
-    <>
-      {/* renderMarkdown escapes any HTML that came in with job data */}
-      <article className="report" dangerouslySetInnerHTML={{ __html: renderMarkdown(markdown) }} />
-      <div className="row">
-        {diagnostic.eligible > 0 ? <Link className="btn" href="/app/jobs">Перейти до вакансій</Link> : <Link className="btn" href="/app/profile">Розширити пошук у профілі</Link>}
-        <span className="muted small">Вакансії оновлюємо двічі на день, звіт рахуємо щоразу заново.</span>
-      </div>
-    </>
+    <div className="page">
+      <Market title={fit.length ? `Тобі ${plural(fit.length, "підходить", "підходять", "підходить")} ${fit.length} з ${jobs.length.toLocaleString("uk-UA")} відкритих вакансій` : "За цими умовами не проходить жодна вакансія"} d={{ total: jobs.length, ifs, groups: [{ key: "fit", name: "підходять", ids: fit }, ...ORDER.map((k) => ({ key: k, name: WHY[k], ids: why.get(k) ?? [] }))] }} />
+
+      {rows.length > 0 && <section className="part"><h2>Де тобі відповідять</h2><p className="muted">Кожна крапка веде до вакансії. Праворуч угорі ті, де ти підходиш найкраще і рекрутер відповідає.</p><Chances rows={rows} /></section>}
+
+      <section className="part"><h2>План на тиждень</h2><div className="lines">{plan.map((s) => <div key={s.t} className="line"><span><b>{s.t}</b><p className="muted">{s.n}</p></span><Link className="btn ghost sm" href={s.href}>{s.b}</Link></div>)}</div></section>
+
+      {d.topGaps.length > 0 && (
+        <section className="part"><h2>Чого найчастіше бракує</h2><p className="muted">Серед вакансій, які тобі підходять. Якщо щось із цього є в досвіді, додай факт, і збіг зросте.</p>
+          {d.topGaps.map((g) => <div key={g.skill} className="gap-row"><b>{skillName(g.skill)}</b><span className="queue" aria-hidden="true">{Array.from({ length: Math.min(60, Math.ceil(g.jobs / Math.ceil(maxGap / 60))) }, (_, i) => <i key={i} />)}</span><span className="muted">{g.jobs} {plural(g.jobs, "вакансія", "вакансії", "вакансій")}</span></div>)}
+        </section>
+      )}
+
+      {lv.byLevel.length > 1 && (
+        <section className="part"><h2>Твій рівень на ринку</h2>
+          <p className="muted">{lv.stretch ? `За роками ти вже проходиш на ${SENIORITY[lv.stretch.level]}: зазвичай там просять від ${lv.stretch.medianYears}. Покажи в резюме рішення, які були твоїми.` : lv.level && lv.years != null ? `У резюме ти читаєшся як ${SENIORITY[lv.level]}, ${yearsText(lv.years)} досвіду.` : "Скільки вакансій твоїх посад є на кожному рівні."}</p>
+          <div className="levels">{lv.byLevel.map((l) => <div key={l.level} className={l.level === lv.level ? "me" : ""}><span className="queue" aria-hidden="true">{Array.from({ length: Math.min(l.jobs, 90) }, (_, i) => <i key={i} />)}</span><b>{SENIORITY[l.level]}{l.level === lv.level && ", це ти"}</b><br /><span className="muted small">{l.jobs}{l.medianYears != null && `, зазвичай від ${l.medianYears} р.`}</span></div>)}</div>
+        </section>
+      )}
+
+      {(d.salary || d.competition) && (
+        <section className="part"><h2>Гроші й черга</h2><div className="lines">
+          {d.salary && <div className="line"><span><b>{money(d.salary.p25)} – {money(d.salary.p75)} на місяць</b><p className="muted">Половина вакансій, які вказали зарплату, у цих межах. Середина {money(d.salary.median)}, порахували за {d.salary.sample} {plural(d.salary.sample, "вакансією", "вакансіями", "вакансіями")}.</p></span></div>}
+          {d.competition && <div className="line"><span><b>{d.competition.medianApplications30d} {plural(d.competition.medianApplications30d, "відгук", "відгуки", "відгуків")} на типову вакансію</b><p className="muted">За 30 днів, серед тих, що тобі підходять. Масова розсилка тут губиться, тому краще менше, але точніше.</p></span></div>}
+        </div></section>
+      )}
+
+      {questions.length > 0 && <section className="part"><h2>Що уточнити в резюме</h2><ul>{questions.map((q) => <li key={q}>{q}</li>)}</ul><Link href="/app/profile#facts">Додати відповіді як факти</Link></section>}
+      <p className="muted small" style={{ marginTop: 40 }}>Вакансії з Djinni за останні 30 днів, оновлюються двічі на день. Звіт рахується щоразу заново.</p>
+    </div>
   );
 }

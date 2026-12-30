@@ -99,6 +99,17 @@ export function extractSkills(text: string): string[] {
   return [...found].sort();
 }
 
+/** Where skills stand in a text, in order and without overlaps: for highlighting a CV the moment it is uploaded. */
+export function skillSpans(text: string): { key: string; start: number; end: number }[] {
+  const have = new Set(extractSkills(text)), all: { key: string; start: number; end: number }[] = [];
+  for (const [key, re] of PATTERNS) {
+    if (!have.has(key)) continue;
+    for (const m of text.matchAll(new RegExp(re.source, "gi"))) all.push({ key, start: m.index, end: m.index + m[0].length });
+  }
+  let last = -1;
+  return all.sort((a, b) => a.start - b.start || b.end - a.end).filter((x) => x.start >= last && (last = x.end) > 0);
+}
+
 /**
  * Splits a job description into required vs nice-to-have skills using the
  * section headings employers commonly use. Falls back to "all required".

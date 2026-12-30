@@ -15,7 +15,7 @@ export function ResetLink({ user }: { user: string }) {
           <div className="row" style={{ marginTop: 8 }}><CopyField target="link">Скопіювати</CopyField></div>
         </>
       )}
-      {!link && <Submit className="btn ghost">Створити посилання для нового пароля</Submit>}
+      {!link && <Submit className="btn ghost sm">Створити посилання</Submit>}
     </form>
   );
 }

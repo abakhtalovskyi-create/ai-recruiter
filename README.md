@@ -63,7 +63,8 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 - `apps/web`: Next.js app in Ukrainian. Registration and login (email + password), CV upload (PDF/DOCX/TXT), fact confirmation,
   report, ranked vacancies with save/skip, drafts, application tracker, interview prep, billing, data export and deletion.
   Admin panel at `/admin` (make an admin: `pnpm tsx scripts/admin.ts you@example.com`).
-- `scripts/e2e/site.cjs` walks the whole site in a browser on a throwaway database.
+- `scripts/e2e/site.cjs` walks the whole site in a browser on a throwaway database; `AXE=<axe.min.js>` adds accessibility rules.
+- Design rules: one dot is one real thing (a vacancy, a person, an application). Yellow marks the person, green only means "they answer". Fonts are Fixel, self-hosted; it has no ʼ glyph, so the UI writes ’. No invented numbers, samples are labelled.
 - `apps/worker`: pg-boss jobs, background CV parsing, tasks started from the admin panel. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
 - Model access: `ANTHROPIC_API_KEY`, or a Claude subscription token in `CLAUDE_CODE_OAUTH_TOKEN` (Claude Code CLI) while testing.
   Without either, uploaded CVs wait for a hand extraction: `pnpm tsx scripts/concierge/pending.ts`.

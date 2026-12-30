@@ -15,3 +15,5 @@ export * from "./score/feedback.js";
 export * from "./llm/tailor-schema.js";
 export * from "./coach.js";
 export * from "./interview.js";
+export * from "./verdict.js";
+export * from "./profile/quick.js";

@@ -46,15 +46,29 @@ export async function applyExtraction(sql: Sql, uploadId: string, x: CvExtractio
   await setCvExtraction(sql, uploadId, x);
   if (u.newer) return undefined;
   const prev = await loadProfile(sql, u.user_id);
-  const had = !!prev?.facts.length;
+  // The search form can be filled in while the CV is still being read: those answers count too.
+  const had = !!prev && (prev.facts.length > 0 || prev.targetRoles.length > 0);
   const next = toProfile(u.user_id, x, had
     ? { workplaces: prev!.workplaces, workAuthorization: prev!.workAuthorization, salaryFloor: prev!.salaryFloor }
     : DEFAULT_PREFS);
   if (had) {
     if (prev!.targetRoles.length) next.targetRoles = prev!.targetRoles;
     if (prev!.locations.length) next.locations = prev!.locations;
+    next.seniority = prev!.seniority ?? next.seniority;
+    next.englishLevel = prev!.englishLevel ?? next.englishLevel;
     const confirmed = new Set(prev!.facts.filter((f) => f.confirmed).map((f) => f.text));
     next.facts = next.facts.map((f) => ({ ...f, confirmed: confirmed.has(f.text) }));
+    // What the person added or corrected by hand is not in the new file: keep it.
+    const own = prev!.facts.filter((f) => f.evidence.some((e) => e.type === "user_answer") && !next.facts.some((n) => n.text === f.text));
+    // A corrected fact replaces the one read again from the same line.
+    const lines = new Set(own.flatMap((f) => f.evidence.filter((e) => e.type === "cv").map((e) => e.ref)));
+    const gone = new Set(next.facts.filter((f) => f.evidence.some((e) => lines.has(e.ref))).map((f) => f.id));
+    next.facts = [...next.facts.filter((f) => !gone.has(f.id)), ...own];
+    for (const s of next.skills) s.proof = s.proof.filter((id) => !gone.has(id));
+    for (const f of own) for (const s of prev!.skills.filter((s) => s.proof.includes(f.id))) {
+      const same = next.skills.find((n) => n.key === s.key);
+      if (same) same.proof.push(f.id); else next.skills.push({ ...s, proof: [f.id] });
+    }
   }
   const p = await saveProfile(sql, next, { cvUploadId: uploadId });
   return { facts: p.facts.length, skills: p.skills.length };

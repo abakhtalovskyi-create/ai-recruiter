@@ -62,27 +62,28 @@ export async function statusKeys(sql: Sql): Promise<Map<string, { at: Date; valu
 
 export interface UserRow {
   id: string; email: string; createdAt: Date; lastSeenAt: Date | null; isAdmin: boolean; blocked: boolean;
-  headline: string | null; facts: number; confirmed: number; applications: number; telegram: boolean; accessUntil: Date | null;
+  headline: string | null; cvs: number; facts: number; confirmed: number; applications: number; telegram: boolean; accessUntil: Date | null;
 }
 
 export const PAGE = 50;
 const like = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 
-export async function listUsers(sql: Sql, o: { q?: string; page?: number } = {}): Promise<{ rows: UserRow[]; total: number }> {
-  const q = like(o.q?.trim() ?? "");
+export async function listUsers(sql: Sql, o: { q?: string; page?: number; size?: number } = {}): Promise<{ rows: UserRow[]; total: number }> {
+  const q = like(o.q?.trim() ?? ""), size = o.size ?? PAGE;
   const [t] = await sql<{ n: number }[]>`select count(*)::int as n from auth.users u left join profiles p on p.user_id = u.id
     where u.email ilike ${q} or p.headline ilike ${q}`;
   const rows = await sql`select u.id, u.email, u.created_at, u.last_seen_at, u.is_admin, u.blocked_at, p.headline, p.telegram_chat_id,
+      (select count(*)::int from cv_uploads c where c.user_id = u.id) as cvs,
       (select count(*)::int from facts f where f.user_id = u.id) as facts,
       (select count(*)::int from facts f where f.user_id = u.id and f.confirmed) as confirmed,
       (select count(*)::int from applications a where a.user_id = u.id and a.submitted_at is not null) as applications,
       (select max(access_until) from orders o where o.user_id = u.id and o.status = 'approved') as access_until
     from auth.users u left join profiles p on p.user_id = u.id
     where u.email ilike ${q} or p.headline ilike ${q}
-    order by u.created_at desc, u.id limit ${PAGE} offset ${(Math.max(1, o.page ?? 1) - 1) * PAGE}`;
+    order by u.created_at desc, u.id limit ${size} offset ${(Math.max(1, o.page ?? 1) - 1) * size}`;
   return { total: t!.n, rows: rows.map((r) => ({
     id: r.id, email: r.email, createdAt: r.created_at, lastSeenAt: r.last_seen_at, isAdmin: r.is_admin, blocked: !!r.blocked_at,
-    headline: r.headline, facts: r.facts, confirmed: r.confirmed, applications: r.applications, telegram: r.telegram_chat_id != null, accessUntil: r.access_until,
+    headline: r.headline, cvs: r.cvs, facts: r.facts, confirmed: r.confirmed, applications: r.applications, telegram: r.telegram_chat_id != null, accessUntil: r.access_until,
   })) };
 }
 
@@ -118,12 +119,13 @@ export async function listCvs(sql: Sql, o: { all?: boolean; userId?: string } = 
 
 export interface JobListRow { id: string; source: string; title: string; company: string; url: string; closed: boolean; firstSeenAt: Date; lastSeenAt: Date; ghost: number | null; applications: number | null }
 
-export async function listJobs(sql: Sql, o: { q?: string; source?: string; closed?: boolean; page?: number } = {}): Promise<{ rows: JobListRow[]; total: number }> {
+export async function listJobs(sql: Sql, o: { q?: string; source?: string; closed?: boolean; page?: number; size?: number } = {}): Promise<{ rows: JobListRow[]; total: number }> {
+  const size = o.size ?? PAGE;
   const q = like(o.q?.trim() ?? "");
   const where = sql`(title ilike ${q} or company ilike ${q}) and ${o.source ? sql`source = ${o.source}` : sql`true`} and ${o.closed ? sql`closed_at is not null` : sql`closed_at is null`}`;
   const [t] = await sql<{ n: number }[]>`select count(*)::int as n from jobs where ${where}`;
   const rows = await sql`select id, source, title, company, url, closed_at, first_seen_at, last_seen_at, ghost_score, signals->>'applications30d' as apps
-    from jobs where ${where} order by first_seen_at desc, id limit ${PAGE} offset ${(Math.max(1, o.page ?? 1) - 1) * PAGE}`;
+    from jobs where ${where} order by first_seen_at desc, id limit ${size} offset ${(Math.max(1, o.page ?? 1) - 1) * size}`;
   return { total: t!.n, rows: rows.map((r) => ({ id: r.id, source: r.source, title: r.title, company: r.company, url: r.url, closed: !!r.closed_at,
     firstSeenAt: r.first_seen_at, lastSeenAt: r.last_seen_at, ghost: r.ghost_score, applications: r.apps == null ? null : Number(r.apps) })) };
 }
@@ -155,4 +157,66 @@ export async function listOrders(sql: Sql, o: { userId?: string } = {}): Promise
 export async function recentAdminLog(sql: Sql, limit = 30): Promise<{ at: Date; email: string | null; action: string; target: string | null }[]> {
   return sql<{ at: Date; email: string | null; action: string; target: string | null }[]>`
     select l.at, u.email, l.action, l.target from admin_log l left join auth.users u on u.id = l.admin_id order by l.id desc limit ${limit}`;
+}
+
+/** How far a person has got. Each step includes the ones before it. */
+export const STAGES = ["registered", "cv", "facts", "draft", "applied", "interview"] as const;
+export type Stage = (typeof STAGES)[number];
+export interface Person { id: string; email: string; stage: Stage; createdAt: Date; lastSeenAt: Date | null }
+
+export async function people(sql: Sql, limit = 600): Promise<Person[]> {
+  return sql<Person[]>`select u.id, u.email, u.created_at as "createdAt", u.last_seen_at as "lastSeenAt", case
+      when exists (select 1 from applications a where a.user_id = u.id and a.status in ('interview','final','offer')) then 'interview'
+      when exists (select 1 from applications a where a.user_id = u.id and a.submitted_at is not null) then 'applied'
+      when exists (select 1 from drafts d where d.user_id = u.id) then 'draft'
+      when exists (select 1 from facts f where f.user_id = u.id and f.confirmed) then 'facts'
+      when exists (select 1 from cv_uploads c where c.user_id = u.id) then 'cv'
+      else 'registered' end as stage
+    from auth.users u where not u.is_admin order by u.created_at desc limit ${limit}`;
+}
+
+/** Of the people who had a full day to do it (last 30 days), how many confirmed their facts within a day. */
+export async function activation(sql: Sql): Promise<{ of: number; done: number }> {
+  const [r] = await sql<{ of: number; done: number }[]>`select count(*)::int as of,
+      count(*) filter (where exists (select 1 from events e where e.user_id = u.id and e.name = 'facts_confirmed' and e.at <= u.created_at + interval '24 hours'))::int as done
+    from auth.users u where not u.is_admin and u.created_at between now() - interval '30 days' and now() - interval '24 hours'`;
+  return r!;
+}
+
+export interface Day { day: string; registered: number; applied: number }
+export async function daily(sql: Sql, days = 14): Promise<Day[]> {
+  return sql<Day[]>`select to_char(d, 'YYYY-MM-DD') as day,
+      (select count(*)::int from auth.users u where not u.is_admin and (u.created_at at time zone 'Europe/Kyiv')::date = d::date) as registered,
+      (select count(*)::int from applications a where (a.submitted_at at time zone 'Europe/Kyiv')::date = d::date) as applied
+    from generate_series((now() at time zone 'Europe/Kyiv')::date - ${days - 1}::int, (now() at time zone 'Europe/Kyiv')::date, interval '1 day') d order by d`;
+}
+
+export interface FeedItem { at: Date; userId: string; email: string; kind: "registered" | "cv" | "cv_failed" | "confirmed" | "applied" | "status" | "paid"; note: string | null }
+export async function feed(sql: Sql, limit = 14): Promise<FeedItem[]> {
+  return sql<FeedItem[]>`select x.at, x.user_id as "userId", u.email, x.kind, x.note from (
+      (select created_at as at, id as user_id, 'registered' as kind, null as note from auth.users order by created_at desc limit ${limit})
+      union all (select created_at, user_id, case when status = 'failed' then 'cv_failed' else 'cv' end, file_name from cv_uploads order by created_at desc limit ${limit})
+      union all (select at, user_id, 'confirmed', null from events where name = 'facts_confirmed' order by at desc limit ${limit})
+      union all (select a.submitted_at, a.user_id, 'applied', j.title || ', ' || j.company from applications a join jobs j on j.id = a.job_id where a.submitted_at is not null order by a.submitted_at desc limit ${limit})
+      union all (select a.status_changed_at, a.user_id, 'status', a.status from applications a where a.status not in ('draft','submitted') order by a.status_changed_at desc limit ${limit})
+      union all (select paid_at, user_id, 'paid', amount_uah::text from orders where status = 'approved' and amount_uah > 0 and paid_at is not null order by paid_at desc limit ${limit})
+    ) x join auth.users u on u.id = x.user_id order by x.at desc limit ${limit}`;
+}
+
+export interface Attention { kind: "cv_failed" | "cv_slow" | "stuck" | "declined"; id: string; userId: string; email: string; note: string | null; at: Date }
+/** Things a person has to look at, the most urgent first. */
+export async function attention(sql: Sql): Promise<Attention[]> {
+  return sql<Attention[]>`select x.kind, x.id, x.user_id as "userId", u.email, x.note, x.at from (
+      select 1 as rank, 'cv_failed' as kind, c.id::text as id, c.user_id, c.error as note, c.created_at as at from cv_uploads c where c.status = 'failed'
+        and not exists (select 1 from cv_uploads n where n.user_id = c.user_id and n.created_at > c.created_at)
+      union all select 2, 'declined', o.id, o.user_id, o.amount_uah::text, o.created_at from orders o where o.status = 'declined' and o.created_at > now() - interval '3 days'
+        and not exists (select 1 from orders n where n.user_id = o.user_id and n.status = 'approved' and n.created_at > o.created_at)
+      union all select 3, 'cv_slow', c.id::text, c.user_id, null, c.created_at from cv_uploads c where c.status in ('parsed','processing') and c.created_at < now() - interval '15 minutes'
+      union all select 4, 'stuck', p.user_id::text, p.user_id, null, min(f.created_at) from profiles p join facts f on f.user_id = p.user_id group by p.user_id having bool_and(not f.confirmed) and min(f.created_at) < now() - interval '1 day' and min(f.created_at) > now() - interval '14 days'
+    ) x join auth.users u on u.id = x.user_id where u.blocked_at is null order by x.rank, x.at desc limit 50`;
+}
+
+/** For how many open vacancies we know whether they answer. */
+export async function replyCoverage(sql: Sql): Promise<{ level: string | null; jobs: number }[]> {
+  return sql<{ level: string | null; jobs: number }[]>`select signals->>'responseActivity' as level, count(*)::int as jobs from jobs where closed_at is null group by 1`;
 }

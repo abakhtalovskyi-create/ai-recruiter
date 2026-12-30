@@ -24,6 +24,8 @@ for (const name of Object.values(Q)) await boss.createQueue(name, { policy: "sin
 
 // Twice a day, Kyiv time: early morning for the daily digest, and mid-afternoon.
 await boss.schedule(Q.crawl, "0 5,14 * * *", null, { tz: "Europe/Kyiv" });
+// One run reads 300 pages. More runs through the day reach the rest, so reply data covers every vacancy, not only the newest.
+await boss.schedule(Q.enrich, "30 */2 * * *", null, { tz: "Europe/Kyiv" });
 // Digest after the morning crawl and its stats have landed.
 const token = process.env.TELEGRAM_BOT_TOKEN;
 if (token) {

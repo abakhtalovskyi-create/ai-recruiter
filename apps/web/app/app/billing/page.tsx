@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PAY_URL, PLANS, TRIAL_DAYS, accessUntil, createOrder, hasAccess, listOrders } from "@air/db";
+import { ON_SALE, PAY_URL, PLANS, type Plan, TRIAL_DAYS, accessUntil, createOrder, hasAccess, listOrders } from "@air/db";
 import { AutoSubmitForm } from "@/components/client";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -14,10 +14,10 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
   const cfg = wfpConfig();
 
   // Step 2: an order for the chosen plan, handed over to WayForPay.
-  if (cfg && plan && Object.hasOwn(PLANS, plan)) {
-    const fields = await createOrder(sql, cfg, user.id, plan as keyof typeof PLANS);
+  if (cfg && plan && ON_SALE.includes(plan as Plan)) {
+    const fields = await createOrder(sql, cfg, user.id, plan as Plan);
     return (
-      <div className="narrow">
+      <div className="page slim">
         <h1>Переходимо до оплати…</h1>
         <AutoSubmitForm action={PAY_URL}>
           {Object.entries(fields).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x, i) => <input key={`${k}${i}`} type="hidden" name={k} value={x} />))}
@@ -32,31 +32,24 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
   const paid = until && until > new Date();
   const shown = orders.filter((o) => o.status !== "created");
   return (
-    <>
-      <h1>Тарифи й оплата</h1>
-      {need && !access && <p className="notice warn">Безкоштовний період закінчився. Щоб складати відгуки й отримувати щоденні добірки, обери тариф.</p>}
+    <div className="page slim">
+      <div className="head"><div><h1>Оплата</h1><p className="muted">Звіт, вакансії і трекер безкоштовні завжди. Тексти відгуків і добірка в Telegram безкоштовні перші {TRIAL_DAYS} днів{process.env.PAYWALL === "1" ? "" : ", а поки триває тестування, для всіх"}.</p></div></div>
+      {need && !access && <p className="notice">Безкоштовний період закінчився. Щоб складати відгуки й отримувати щоденні добірки, продовж доступ нижче.</p>}
       {done && <p className="notice ok" role="status">{paid ? "Дякуємо, оплату отримано." : "Дякуємо! Щойно банк підтвердить оплату, доступ оновиться. Зазвичай це до хвилини."}</p>}
       {paid && <p className="notice ok">Доступ відкрито до {fullDay(until)}.</p>}
-      <p className="muted">Звіт, вакансії і трекер безкоштовні завжди. Щоденні добірки в Telegram і тексти відгуків безкоштовні перші {TRIAL_DAYS} днів{process.env.PAYWALL === "1" ? "" : ", а поки триває тестування, для всіх"}.</p>
-      <div className="cols">
-        {Object.entries(PLANS).map(([k, p]) => (
-          <section key={k} className="card">
-            <h2>{p.name}</h2>
-            <p className="price">₴{p.uah}</p>
-            <p className="muted">Разова оплата за {p.days} днів, без автоматичних списань.</p>
-            {cfg ? <a className="btn" href={`/app/billing?plan=${k}`}>Оплатити</a> : <p className="muted">Оплату ще не підключено.</p>}
-          </section>
-        ))}
-      </div>
+      <div className="lines">{ON_SALE.map((k) => [k, PLANS[k]] as const).map(([k, p]) => (
+        <section key={k} className="line"><b style={{ font: "800 38px/1 var(--display)", letterSpacing: "-.03em", flex: "0 0 150px" }}>₴{p.uah}</b><span style={{ flex: 1 }}><b>{p.name}</b><p className="muted">Тексти відгуків під кожну вакансію і добірка в Telegram щоранку. Разова оплата за {p.days} днів, без автоматичних списань.</p></span>
+          {cfg ? <a className="btn sm" href={`/app/billing?plan=${k}`}>Оплатити</a> : <span className="muted small">Оплату ще не підключено</span>}</section>
+      ))}</div>
       {shown.length > 0 && (
-        <section className="card scroll">
+        <section className="part table">
           <h2>Історія</h2>
           <table>
             <thead><tr><th>Дата</th><th>Тариф</th><th>Сума</th><th>Стан</th><th>Доступ до</th></tr></thead>
-            <tbody>{shown.map((o) => <tr key={o.id}><td>{fullDay(o.createdAt)}</td><td>{PLANS[o.plan as keyof typeof PLANS]?.name ?? "Подарований доступ"}</td><td className="num">₴{o.amount}</td><td>{o.amount ? ORDER_STATUS[o.status] : "надано"}</td><td>{o.accessUntil ? fullDay(o.accessUntil) : ""}</td></tr>)}</tbody>
+            <tbody>{shown.map((o) => <tr key={o.id}><td>{fullDay(o.createdAt)}</td><td>{PLANS[o.plan as keyof typeof PLANS]?.name ?? "Подарований доступ"}</td><td>₴{o.amount}</td><td>{o.amount ? ORDER_STATUS[o.status] : "надано"}</td><td>{o.accessUntil ? fullDay(o.accessUntil) : ""}</td></tr>)}</tbody>
           </table>
         </section>
       )}
-    </>
+    </div>
   );
 }

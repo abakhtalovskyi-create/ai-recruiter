@@ -89,7 +89,7 @@ describe("match", () => {
   it("blocks hybrid and far-off level", async () => {
     const jobs = await allJobs();
     const m = match({ ...profile, targetRoles: ["Frontend Engineer"], seniority: "mid" }, jobs[3]!);
-    expect(m.blockers).toContain("Формат роботи: hybrid");
+    expect(m.blockers).toContain("Формат роботи: гібрид");
     expect(m.blockers.some((b) => b.startsWith("Рівень: staff"))).toBe(true);
   });
 });

@@ -13,7 +13,8 @@ const config: NextConfig = {
   serverExternalPackages: ["postgres", "unpdf", "mammoth"],
   output: "standalone" === process.env.NEXT_OUTPUT ? "standalone" : undefined,
   poweredByHeader: false,
-  experimental: { serverActions: { bodySizeLimit: "10mb" } },
+  agentRules: false,
+  experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: "10mb" } },
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "Content-Security-Policy", value: CSP },

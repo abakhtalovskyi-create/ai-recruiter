@@ -60,6 +60,20 @@ function restrictedTo(job: Job): string[] {
   return Object.entries(COUNTRY_WORDS).filter(([, re]) => re.test(where)).map(([c]) => c);
 }
 
+// Reading requirements out of a description is the slow part, and it does not depend on the person.
+const ASKS = new WeakMap<Job, ReturnType<typeof requiredAndNice>>();
+export function jobAsks(job: Job): ReturnType<typeof requiredAndNice> {
+  let a = ASKS.get(job);
+  if (!a) ASKS.set(job, (a = requiredAndNice(job.description)));
+  return a;
+}
+
+/** The kind of a hard blocker, for grouping and for naming the condition that failed. */
+export type Blocker = "role" | "format" | "country" | "level" | "salary" | "english";
+export function blockerKind(b: string): Blocker {
+  return b.startsWith("Роль") ? "role" : b.startsWith("Формат") ? "format" : b.startsWith("Потрібне право") ? "country" : b.startsWith("Рівень") ? "level" : b.startsWith("Максимум") ? "salary" : "english";
+}
+
 export function match(profile: ProofProfile, job: Job): MatchResult {
   const blockers: string[] = [];
   const reasons: string[] = [];
@@ -67,7 +81,7 @@ export function match(profile: ProofProfile, job: Job): MatchResult {
   if (!titleFits(profile, job)) blockers.push("Роль не з твого списку цілей");
 
   if (job.workplace !== "unknown" && profile.workplaces.length && !profile.workplaces.includes(job.workplace))
-    blockers.push(`Формат роботи: ${job.workplace}`);
+    blockers.push(`Формат роботи: ${{ remote: "віддалено", hybrid: "гібрид", onsite: "офіс" }[job.workplace]}`);
 
   const countries = restrictedTo(job);
   if (countries.length) {
@@ -94,7 +108,7 @@ export function match(profile: ProofProfile, job: Job): MatchResult {
     else if (asksEn - hasEn === 1) { enPenalty = 8; reasons.push(`Англійська на рівень нижча за потрібну (${CEFR[asksEn]})`); }
   }
 
-  const { required, nice } = requiredAndNice(job.description);
+  const { required, nice } = jobAsks(job);
   const have = new Map(profile.skills.map((s) => [s.key, s]));
   const matched = required.filter((k) => have.has(k));
   const missing = required.filter((k) => !have.has(k));

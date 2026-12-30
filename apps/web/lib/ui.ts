@@ -20,7 +20,7 @@ export function ago(d: Date | string | null | undefined, now = Date.now()): stri
 }
 
 export const APP_STATUS: Record<string, string> = {
-  submitted: "Подано", viewed: "Переглянули", screen: "Скринінг", interview: "Інтервʼю", final: "Фінал",
+  submitted: "Подано", viewed: "Переглянули", screen: "Скринінг", interview: "Інтерв’ю", final: "Фінал",
   offer: "Офер", rejected: "Відмова", ghosted: "Без відповіді", withdrawn: "Відкликано",
 };
 export const CV_STATUS: Record<string, string> = {

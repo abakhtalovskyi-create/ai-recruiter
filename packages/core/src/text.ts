@@ -37,3 +37,6 @@ export function plural(n: number, one: string, few: string, many: string): strin
   if (a > 10 && a < 20) return many;
   return b === 1 ? one : b >= 2 && b <= 4 ? few : many;
 }
+
+/** 4.3 -> "4,3 року", 5 -> "5 років". */
+export const yearsText = (n: number): string => (Number.isInteger(n) ? `${n} ${plural(n, "рік", "роки", "років")}` : `${n.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} року`);

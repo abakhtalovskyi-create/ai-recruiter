@@ -18,8 +18,8 @@ export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
     const st = /^st:(screen|interview|rejected|submitted):([0-9a-f-]{36})$/.exec(data);
     if (userId && q.message && st) {
       await setStatus(ctx.sql, userId, st[2]!, st[1] as "screen" | "interview" | "rejected" | "submitted", now);
-      const ua = { screen: "Відповіли", interview: "Інтервʼю", rejected: "Відмова", submitted: "Поки тиша" }[st[1] as "screen"];
-      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: st[1] === "interview" ? "Вітаю! Підготовка до інтервʼю вже на сторінці вакансії в кабінеті." : "Записав." });
+      const ua = { screen: "Відповіли", interview: "Інтерв’ю", rejected: "Відмова", submitted: "Поки тиша" }[st[1] as "screen"];
+      await ctx.tg("answerCallbackQuery", { callback_query_id: q.id, text: st[1] === "interview" ? "Вітаю! Підготовка до інтерв’ю вже на сторінці вакансії в кабінеті." : "Записав." });
       await ctx.tg("editMessageReplyMarkup", { chat_id: chatId, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: ua, callback_data: "noop" }]] } });
       return;
     }

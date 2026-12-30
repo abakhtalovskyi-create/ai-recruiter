@@ -1,4 +1,4 @@
-import type { Draft } from "@air/core";
+import { type Draft, draftText } from "@air/core";
 import type { Sql } from "./client.js";
 
 export type AppStatus = "draft" | "submitted" | "viewed" | "screen" | "interview" | "final" | "offer" | "rejected" | "ghosted" | "withdrawn";
@@ -14,6 +14,13 @@ export async function loadDraft(sql: Sql, userId: string, jobId: string): Promis
   return r?.draft;
 }
 
+/** The person's own wording of the message. Empty text goes back to the generated one. */
+export async function editDraft(sql: Sql, userId: string, jobId: string, text: string): Promise<boolean> {
+  const t = text.trim().slice(0, 8000);
+  return (await sql`update drafts set draft = ${t ? sql`jsonb_set(draft, '{edited}', to_jsonb(${t}::text))` : sql`draft - 'edited'`}
+    where user_id = ${userId} and job_id = ${jobId}`).count === 1;
+}
+
 const DAY = 86_400_000;
 
 /**
@@ -24,7 +31,7 @@ export async function markApplied(sql: Sql, userId: string, jobId: string, chann
   const d = await loadDraft(sql, userId, jobId);
   const [r] = await sql<{ id: string }[]>`
     insert into applications (user_id, job_id, channel, cv_version, cover_letter, submitted_at, status, status_changed_at, remind_at)
-    values (${userId}, ${jobId}, ${channel}, ${sql.json((d?.cvLines ?? []) as never)}, ${d ? sql.json(d.message as never) : null},
+    values (${userId}, ${jobId}, ${channel}, ${sql.json((d?.cvLines ?? []) as never)}, ${d ? sql.json((d.edited ? [{ text: draftText(d), factIds: [] }] : d.message) as never) : null},
       ${now}, 'submitted', ${now}, ${new Date(now.getTime() + 7 * DAY)})
     on conflict (user_id, job_id) do update set status = case when applications.status = 'draft' then 'submitted' else applications.status end,
       submitted_at = coalesce(applications.submitted_at, excluded.submitted_at)
@@ -43,6 +50,36 @@ export async function setStatus(sql: Sql, userId: string, appId: string, status:
     where id = ${appId} and user_id = ${userId}`;
   if (r.count) await sql`insert into application_events (application_id, kind, payload) values (${appId}, 'status_change', ${sql.json({ to: status })})`;
   return r.count === 1;
+}
+
+export interface StatusBefore { status: AppStatus; statusChangedAt: string; remindAt: string | null }
+
+/** Takes a status change back, with the day count it had before. */
+export async function restoreStatus(sql: Sql, userId: string, appId: string, b: StatusBefore): Promise<boolean> {
+  const at = new Date(b.statusChangedAt), remind = b.remindAt ? new Date(b.remindAt) : null;
+  if (!/^[0-9a-f-]{36}$/i.test(appId) || Number.isNaN(+at) || at > new Date() || (remind && Number.isNaN(+remind))) return false;
+  const r = await sql`update applications set status = ${b.status}, status_changed_at = ${at}, remind_at = ${remind} where id = ${appId} and user_id = ${userId}`;
+  if (r.count) await sql`insert into application_events (application_id, kind, payload) values (${appId}, 'status_change', ${sql.json({ to: b.status, undo: true })})`;
+  return r.count === 1;
+}
+
+/** The person wrote to the recruiter again: remind in another week. */
+export async function followedUp(sql: Sql, userId: string, appId: string, now = new Date()): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(appId)) return false;
+  return (await sql`update applications set remind_at = ${new Date(now.getTime() + 7 * DAY)} where id = ${appId} and user_id = ${userId} and status = any(${OPEN_STATUSES})`).count === 1;
+}
+
+/** Removes an application marked as sent by mistake. */
+export async function unapply(sql: Sql, userId: string, jobId: string): Promise<void> {
+  await sql`delete from applications where user_id = ${userId} and job_id = ${jobId} and status = 'submitted'`;
+  await sql`update matches set decision = null where user_id = ${userId} and job_id = ${jobId} and decision = 'apply'`;
+}
+
+/** Applications sent since Monday, Kyiv time. */
+export async function sentThisWeek(sql: Sql, userId: string): Promise<number> {
+  const [r] = await sql<{ n: number }[]>`select count(*)::int as n from applications where user_id = ${userId}
+    and submitted_at >= date_trunc('week', now() at time zone 'Europe/Kyiv') at time zone 'Europe/Kyiv'`;
+  return r!.n;
 }
 
 export interface AppRow {

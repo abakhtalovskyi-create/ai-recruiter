@@ -3,7 +3,7 @@ import type { Call, Keyboard } from "./api.js";
 
 export const statusKeyboard = (appId: string): Keyboard => ({
   inline_keyboard: [
-    [{ text: "Відповіли", callback_data: `st:screen:${appId}` }, { text: "Інтервʼю", callback_data: `st:interview:${appId}` }],
+    [{ text: "Відповіли", callback_data: `st:screen:${appId}` }, { text: "Інтерв’ю", callback_data: `st:interview:${appId}` }],
     [{ text: "Відмова", callback_data: `st:rejected:${appId}` }, { text: "Поки тиша", callback_data: `st:submitted:${appId}` }],
   ],
 });
