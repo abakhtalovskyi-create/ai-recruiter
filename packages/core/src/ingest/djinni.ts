@@ -140,6 +140,14 @@ const MONTHS: Record<string, number> = {
 };
 
 /** Reads "Published 17 November · Updated 23 December · Last 30 days: 264 views · 5 applications · All time: 311 views · 14 applications". */
+/** Djinni prints Kyiv time without saying so. */
+function kyivTime(y: number, mo: number, d: number, h: number, mi: number): string {
+  const as = Date.UTC(y, mo - 1, d, h, mi);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", hourCycle: "h23" }).format(as));
+  const shift = (hour - new Date(as).getUTCHours() + 24) % 24;
+  return new Date(as - shift * 3_600_000).toISOString();
+}
+
 type DetailSignals = Pick<JobSignals, "views30d" | "applications30d" | "viewsTotal" | "applicationsTotal" | "responseActivity" | "lastRespondedAt">;
 
 export function parseDjinniDetail(html: string, now: Date): DetailSignals & { publishedAt?: string } {
@@ -169,7 +177,7 @@ export function parseDjinniDetail(html: string, now: Date): DetailSignals & { pu
   const act = text.match(/Response activity:\s*(Very high|High|Medium|Low|Very low)/i);
   if (act) out.responseActivity = act[1];
   const resp = html.match(/title="(\d{1,2}):(\d{2}) (\d{2})\.(\d{2})\.(\d{4})"[^>]*>\s*<span class="dot[^"]*"><\/span>\s*Last responded/);
-  if (resp) out.lastRespondedAt = new Date(Date.UTC(+resp[5]!, +resp[4]! - 1, +resp[3]!, +resp[1]!, +resp[2]!)).toISOString();
+  if (resp) out.lastRespondedAt = kyivTime(+resp[5]!, +resp[4]!, +resp[3]!, +resp[1]!, +resp[2]!);
   return out;
 }
 

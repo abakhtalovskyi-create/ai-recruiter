@@ -89,7 +89,7 @@ describe("djinni detail, young posting", () => {
     const html = `<div id="job-publication-info"><div><span class="font-weight-500">Published 22 December</span></div><div class="fs-5"><div><span class="text-nowrap">244 views</span><span class="middot"> · </span><span class="text-nowrap">48 applications</span></div><div> Response activity: <span class="fw-medium text-success">Very high</span></div><div data-bs-toggle="tooltip" title="11:42 24.12.2026" > <span class="dot bg-success"></span> Last responded 5 hours ago </div></div></div>`;
     expect(parseDjinniDetail(html, now)).toEqual({
       publishedAt: "2026-12-22T00:00:00.000Z", viewsTotal: 244, applicationsTotal: 48, views30d: 244, applications30d: 48,
-      responseActivity: "Very high", lastRespondedAt: "2026-12-24T11:42:00.000Z",
+      responseActivity: "Very high", lastRespondedAt: "2026-12-24T09:42:00.000Z",
     });
   });
 });
