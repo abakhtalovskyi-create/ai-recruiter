@@ -1,4 +1,4 @@
-import { type Sql, setStatus, linkTelegram, readLinkToken, setDecision, unlinkTelegram, userByChat } from "@air/db";
+import { type Sql, hasAccess, setStatus, linkTelegram, readLinkToken, setDecision, unlinkTelegram, userByChat } from "@air/db";
 import { SKIP_REASONS, type SkipReason } from "@air/core";
 import type { Call, Update } from "./api.js";
 import { reasonKeyboard, sendDigest } from "./digest.js";
@@ -6,7 +6,7 @@ import { reasonKeyboard, sendDigest } from "./digest.js";
 export interface BotCtx { sql: Sql; tg: Call; secret: string; appUrl: string; now?: () => Date }
 
 const HELP = (appUrl: string) =>
-  `Я надсилаю щоранку кілька вакансій, які тобі справді підходять.\n\nЩоб почати, завантаж резюме і натисни «Підключити Telegram» у кабінеті: ${appUrl}/app\n\nКоманди: /digest — добірка зараз, /stop — більше не надсилати.`;
+  `Я надсилаю нові вакансії, які тобі справді підходять і де відповідають.\n\nЩоб почати, завантаж резюме і натисни «Підключити Telegram» у кабінеті: ${appUrl}/app\n\nКоманди: /digest — добірка зараз, /stop — більше не надсилати.`;
 
 export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
   const now = ctx.now?.() ?? new Date();
@@ -56,7 +56,7 @@ export async function handleUpdate(ctx: BotCtx, u: Update): Promise<void> {
       await ctx.tg("sendMessage", { chat_id: chatId, text: `Посилання не спрацювало. Відкрий кабінет і натисни «Підключити Telegram» ще раз: ${ctx.appUrl}/app` });
       return;
     }
-    await ctx.tg("sendMessage", { chat_id: chatId, text: "Готово, Telegram підключено. Щоранку о 9:00 надсилатиму вакансії під тебе. Ось перша добірка:" });
+    await ctx.tg("sendMessage", { chat_id: chatId, text: `Готово, Telegram підключено. Добірка приходитиме ${(await hasAccess(ctx.sql, userId, now)) ? "щоранку" : "щопонеділка"} о 9:00. Ось перша:` });
     await sendDigest(ctx.sql, ctx.tg, userId, chatId, now);
     return;
   }

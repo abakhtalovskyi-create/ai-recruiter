@@ -8,6 +8,13 @@ export const fullDay = (d: Date | string | null | undefined) =>
 export const dayTime = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleString("uk-UA", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "ще не було";
 
+/** 31 січня 2027 */
+export const longDay = (d: Date | string) => new Date(d).toLocaleDateString("uk-UA", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }).replace(/\s*р\.?$/, "");
+/** 1 193, with a space that does not break. */
+export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
+/** The sign after the number: in front of a heavy numeral it reads as a crossed-out price. */
+export const uah = (n: number) => `${num(n)}\u00a0₴`;
+
 export function ago(d: Date | string | null | undefined, now = Date.now()): string {
   if (!d) return "ніколи";
   const m = Math.max(0, Math.floor((now - new Date(d).getTime()) / 60_000));
@@ -41,3 +48,5 @@ export function salary(s?: { min?: number; max?: number; currency?: string }): s
   const f = (v?: number) => (v ? `${sign}${Math.round(v / 12).toLocaleString("uk-UA")}` : "");
   return s.min && s.max && s.min !== s.max ? `${f(s.min)}–${f(s.max)} на місяць` : `${s.min ? "" : "до "}${f(s.min ?? s.max)} на місяць`;
 }
+/** The day the terms and the privacy page last changed. */
+export const EDITION = "31 грудня 2026";

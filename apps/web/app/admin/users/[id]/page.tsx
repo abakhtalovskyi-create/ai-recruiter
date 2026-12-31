@@ -7,7 +7,7 @@ import { ResetLink } from "@/components/reset-link";
 import { Flash } from "@/components/toast";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { APP_STATUS, CV_STATUS, ORDER_STATUS, SENIORITY, WORKPLACE, ago, day, dayTime, fullDay } from "@/lib/ui";
+import { APP_STATUS, CV_STATUS, ORDER_STATUS, SENIORITY, WORKPLACE, ago, day, dayTime, fullDay, uah } from "@/lib/ui";
 import { block, gift, removeUser } from "../../actions";
 
 const DONE = { gift: "Доступ надано.", blocked: "Доступ закрито, усі сеанси завершено.", unblocked: "Доступ відкрито." };
@@ -38,7 +38,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
       ) : null}
       {apps.length > 0 && <section className="part table"><h2>Заявки</h2><table><tbody>{apps.map((a) => <tr key={a.id}><td>{a.title}, {a.company}</td><td className="nowrap">{day(a.submittedAt)}</td><td><span className="tag">{APP_STATUS[a.status]}</span></td></tr>)}</tbody></table></section>}
       {cvs.length > 0 && <section className="part table"><h2>Резюме</h2><table><tbody>{cvs.map((c) => <tr key={c.id}><td><Link href={`/admin/cv/${c.id}`}>{c.fileName}</Link></td><td className="nowrap">{dayTime(c.createdAt)}</td><td><span className={`tag ${c.status === "failed" ? "bad" : ""}`}>{CV_STATUS[c.status]}</span></td></tr>)}</tbody></table></section>}
-      {orders.length > 0 && <section className="part table"><h2>Оплати</h2><table><tbody>{orders.map((o) => <tr key={o.id}><td>{fullDay(o.createdAt)}</td><td>₴{o.amount}</td><td>{o.amount ? ORDER_STATUS[o.status] : "подаровано"}</td><td>{o.accessUntil && `до ${fullDay(o.accessUntil)}`}</td></tr>)}</tbody></table></section>}
+      {orders.length > 0 && <section className="part table"><h2>Оплати</h2><table><tbody>{orders.map((o) => <tr key={o.id}><td>{fullDay(o.createdAt)}</td><td className="nowrap">{o.amount ? uah(o.amount) : ""}</td><td>{o.amount ? ORDER_STATUS[o.status] : "подаровано"}</td><td>{o.accessUntil && `до ${fullDay(o.accessUntil)}`}</td></tr>)}</tbody></table></section>}
 
       <section className="part"><h2>Допомогти</h2><div className="lines">
         <div className="line"><span><b>Подарувати доступ</b><p className="muted">Додається до того, що вже є.</p></span><form action={gift} className="row">{field}<input id="days" name="days" type="number" min={1} max={365} defaultValue={30} required aria-label="Скільки днів" style={{ width: 86, minHeight: 40 }} /><span>днів</span><Submit className="btn ghost sm">Надати</Submit></form></div>

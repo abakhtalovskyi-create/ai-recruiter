@@ -139,7 +139,6 @@ const MONTHS: Record<string, number> = {
   january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
 };
 
-/** Reads "Published 17 November · Updated 23 December · Last 30 days: 264 views · 5 applications · All time: 311 views · 14 applications". */
 /** Djinni prints Kyiv time without saying so. */
 function kyivTime(y: number, mo: number, d: number, h: number, mi: number): string {
   const as = Date.UTC(y, mo - 1, d, h, mi);
@@ -150,14 +149,15 @@ function kyivTime(y: number, mo: number, d: number, h: number, mi: number): stri
 
 type DetailSignals = Pick<JobSignals, "views30d" | "applications30d" | "viewsTotal" | "applicationsTotal" | "responseActivity" | "lastRespondedAt">;
 
+/** Reads "Published 17 November · Updated 23 December · Last 30 days: 264 views · 5 applications · All time: 311 views · 14 applications". */
 export function parseDjinniDetail(html: string, now: Date): DetailSignals & { publishedAt?: string } {
   const text = decodeEntities(html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
   const out: ReturnType<typeof parseDjinniDetail> = {};
-  const pub = text.match(/Published (\d{1,2}) ([A-Za-z]+)(?: (\d{4}))?/);
+  const pub = text.match(/Published (\d{1,2}) ([A-Za-z]+)(?: (20\d{2})(?!\d| ?views?\b))?/); // "Published 7 December 1195 views": not a year
   if (pub && MONTHS[pub[2]!.toLowerCase()]) {
     const m = MONTHS[pub[2]!.toLowerCase()]!;
     let y = pub[3] ? Number(pub[3]) : now.getUTCFullYear();
-    if (!pub[3] && m > now.getUTCMonth() + 1) y -= 1; // "17 November" read in January
+    if (!pub[3] && (m > now.getUTCMonth() + 1 || (m === now.getUTCMonth() + 1 && Number(pub[1]) > now.getUTCDate() + 1))) y -= 1; // "17 November" read in January
     out.publishedAt = new Date(Date.UTC(y, m - 1, Number(pub[1]))).toISOString();
   }
   const last = text.match(/Last 30 days:\s*([\d,]+) views?\s*·\s*([\d,]+) applications?/i);

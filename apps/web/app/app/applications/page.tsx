@@ -21,7 +21,7 @@ export default async function Applications() {
   );
   return (
     <div>
-      <div className="head"><div><h1>Заявки</h1><p className="muted">{answered ? `Відповіли ${answered} з ${apps.length}.` : `${apps.length} ${plural(apps.length, "заявка", "заявки", "заявок")}, відповідей ще немає.`} Перетягуй картки, коли щось змінюється. Через 21 день тиші заявка закривається сама.</p></div></div>
+      <div className="head"><div><h1>Заявки</h1><p className="muted">{answered ? `Відповіли ${answered} з ${apps.length}.` : `${apps.length} ${plural(apps.length, "заявка", "заявки", "заявок")}, відповідей ще немає.`} <span className="only-mouse">Перетягуй картки, коли щось змінюється. </span>Через 21 день тиші заявка закривається сама.</p></div></div>
       {due.length > 0 && <section style={{ maxWidth: 1120, marginBottom: 32 }}><h2 className="part-h">Час нагадати про себе</h2>{due.slice(0, 2).map(ask)}{due.length > 2 && <details style={{ marginTop: 14 }}><summary>Ще {due.length - 2}</summary>{due.slice(2).map(ask)}</details>}</section>}
       <Board cards={cards} />
     </div>

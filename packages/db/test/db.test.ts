@@ -1,10 +1,11 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type CvExtraction, parseDjinniList, toProfile } from "@air/core";
 import {
-  type Sql, closeStale, confirmFacts, deleteUserData, ensureProfile, jobsNeedingDetails,
-  loadProfile, migrate, openJobs, saveDetail, saveJobs, saveProfile,
+  type Sql, accessOf, accessUntil, addMonths, applyCallback, callbackAnswer, checkSubscriptions, closeStale, confirmFacts, createOrder, deleteUserData, ensureProfile, jobsNeedingDetails,
+  loadProfile, mailAfterPayment, migrate, openJobs, payRefund, refundRequests, refundable, resumeSubscription, saveDetail, saveDraft, saveJobs, saveProfile, sendWaitingMail, stopSubscription, subscriptionOf, verifyCallback,
 } from "../src/index.js";
 
 // Needs a Postgres with pgvector. CI and local: postgres://postgres:postgres@localhost:5432/postgres
@@ -133,26 +134,118 @@ describe("applications", () => {
 
 describe("payments", () => {
   const uid = "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e";
-  const cfg = { account: "test_merch", secret: "flk3409refn54t54t*FNJRET", domain: "example.test", serviceUrl: "https://example.test/api/pay/wayforpay", returnUrl: "https://example.test/app" };
-  it("creates a signed order, accepts only a valid callback, extends access once", async () => {
-    const { createOrder, verifyCallback, applyCallback, accessUntil, callbackAnswer } = await import("../src/index.js");
-    const { createHmac } = await import("node:crypto");
-    await sql`insert into auth.users (id) values (${uid})`;
-    await ensureProfile(sql, uid);
-    const now = new Date("2026-12-25T12:00:00Z");
-    const f = await createOrder(sql, cfg, uid, "copilot_month", now);
-    const expect1 = createHmac("md5", cfg.secret).update(`test_merch;example.test;${f.orderReference};${f.orderDate};399;UAH;AI-рекрутер, місяць;1;399`).digest("hex");
-    expect(f.merchantSignature).toBe(expect1);
-    const sign = (c: Record<string, unknown>) => createHmac("md5", cfg.secret).update([c.merchantAccount, c.orderReference, c.amount, c.currency, c.authCode, c.cardPan, c.transactionStatus, c.reasonCode].join(";")).digest("hex");
-    const cb = { merchantAccount: "test_merch", orderReference: String(f.orderReference), amount: 399, currency: "UAH", authCode: "541963", cardPan: "41****8217", transactionStatus: "Approved", reasonCode: 1100, merchantSignature: "" };
-    cb.merchantSignature = sign(cb);
-    expect(verifyCallback(cfg, cb)).toBe(true);
-    expect(verifyCallback(cfg, { ...cb, amount: 1 })).toBe(false);
-    expect(await applyCallback(sql, { ...cb, amount: 1 }, now)).toBe("ignored");
-    expect(await applyCallback(sql, cb, now)).toBe("approved");
-    expect(await applyCallback(sql, cb, now)).toBe("approved");
-    expect((await accessUntil(sql, uid))!.toISOString()).toBe("2027-01-24T12:00:00.000Z");
-    expect(callbackAnswer(cfg.secret, cb.orderReference, now).status).toBe("accept");
+  const cfg = { account: "test_merch", secret: "flk3409refn54t54t*FNJRET", domain: "example.test", serviceUrl: "https://example.test/api/pay/wayforpay", returnUrl: "https://example.test/api/pay/return", password: "p" };
+  const now = new Date("2026-12-31T12:00:00Z"), DAY = 86_400_000;
+  const hmac = (...p: unknown[]) => createHmac("md5", cfg.secret).update(p.join(";")).digest("hex");
+  const cb = (orderReference: unknown, amount: number, transactionStatus = "Approved") => {
+    const c = { merchantAccount: "test_merch", orderReference: String(orderReference), amount, currency: "UAH", authCode: "541963", cardPan: "41****8217", transactionStatus, reasonCode: 1100 };
+    return { ...c, merchantSignature: hmac(c.merchantAccount, c.orderReference, c.amount, c.currency, c.authCode, c.cardPan, c.transactionStatus, c.reasonCode) };
+  };
+  /** The bank: remembers what it was asked and answers as told. */
+  const bank = (code = 4100, extra: Record<string, unknown> = {}) => { const calls: [string, string][] = []; return { calls, send: async (_: string, b: unknown) => { const x = b as Record<string, string>; calls.push([x.requestType ?? x.transactionType!, x.orderReference!]); return { reasonCode: code, ...extra }; } }; };
+  let month = "";
+
+  beforeAll(async () => { await sql`insert into auth.users (id, email) values (${uid}, 'pay@example.test')`; await ensureProfile(sql, uid); });
+
+  it("counts months by the calendar", () => {
+    expect(addMonths(now, 1).toISOString().slice(0, 10)).toBe("2027-01-31");
+    expect(addMonths(new Date("2027-01-31T12:00:00Z"), 1).toISOString().slice(0, 10)).toBe("2027-02-28");
+    expect(addMonths(now, 3).toISOString().slice(0, 10)).toBe("2027-03-31");
+  });
+
+  it("gives three letters for free and never counts a vacancy twice", async () => {
+    const d = { headline: "", cvLines: [], message: [], dropped: [], source: "llm" } as never;
+    expect(await accessOf(sql, uid, now, true)).toMatchObject({ plan: "free", freeLeft: 3, canWrite: true });
+    const jobs = await sql<{ id: string }[]>`select id from jobs limit 3`;
+    await saveDraft(sql, uid, jobs[0]!.id, d, true); await saveDraft(sql, uid, jobs[0]!.id, d, true); await saveDraft(sql, uid, jobs[1]!.id, d, false);
+    expect((await accessOf(sql, uid, now, true)).freeLeft).toBe(2);
+    await sql`update drafts set free = true where user_id = ${uid}`;
+    expect((await accessOf(sql, uid, now, false))).toMatchObject({ plan: "beta", canWrite: true });
+  });
+
+  it("creates a signed order that renews, accepts only a valid callback, opens access once", async () => {
+    const f = await createOrder(sql, cfg, uid, "copilot_month", { now, email: "pay@example.test" });
+    month = String(f.orderReference);
+    expect(f.merchantSignature).toBe(hmac("test_merch", "example.test", f.orderReference, f.orderDate, 399, "UAH", "Програма для підготовки відгуків, місяць", 1, 399));
+    expect(f).toMatchObject({ regularMode: "monthly", regularOn: "1", dateNext: "31.01.2027", returnUrl: `https://example.test/api/pay/return?order=${month}`, clientEmail: "pay@example.test" });
+    const good = cb(month, 399);
+    expect(verifyCallback(cfg, good)).toBe(true);
+    expect(verifyCallback(cfg, { ...good, amount: 1 })).toBe(false);
+    expect((await applyCallback(sql, { ...good, amount: 1 }, now)).what).toBe("ignored");
+    expect(await applyCallback(sql, good, now)).toMatchObject({ what: "approved", fresh: true });
+    expect(await applyCallback(sql, good, now)).toMatchObject({ what: "approved", fresh: false });
+    expect((await accessUntil(sql, uid))!.toISOString().slice(0, 10)).toBe("2027-02-03"); // the next charge and three days in hand
+    expect(await accessOf(sql, uid, now, true)).toMatchObject({ plan: "paid", sub: { id: month, status: "active", card: "41****8217" } });
+    expect(callbackAnswer(cfg.secret, month, now).status).toBe("accept");
+  });
+
+  it("without the merchant password sells the month as one payment", async () => {
+    const f = await createOrder(sql, { ...cfg, password: undefined }, uid, "copilot_month", { now });
+    expect(f).not.toHaveProperty("regularOn");
+    await sql`delete from orders where id = ${String(f.orderReference)}`;
+  });
+
+  it("extends access when a renewal arrives under its own number", async () => {
+    const at = new Date("2027-01-31T10:30:00Z"), ref = `${month}_WFPREG-1`;
+    expect(await applyCallback(sql, cb(ref, 399, "Declined"), at)).toMatchObject({ what: "renewal_declined", fresh: true });
+    expect((await subscriptionOf(sql, uid))!.failedAt).toBeTruthy();
+    expect(await applyCallback(sql, cb(ref, 399), new Date(+at + DAY))).toMatchObject({ what: "renewed", fresh: true });
+    expect(await applyCallback(sql, cb(ref, 399), new Date(+at + DAY))).toMatchObject({ what: "approved", fresh: false });
+    const s = await subscriptionOf(sql, uid);
+    expect(s).toMatchObject({ failedAt: null, status: "active" });
+    expect(s!.nextChargeAt!.toISOString().slice(0, 10)).toBe("2027-02-28");
+    expect((await applyCallback(sql, cb("air-unknown_WFPREG-1", 399), at)).what).toBe("ignored");
+  });
+
+  it("stops at once, or keeps trying until the bank confirms, and returns money taken meanwhile", async () => {
+    const at = new Date("2027-02-10T10:00:00Z"), silent = bank(1), ok = bank();
+    expect(await stopSubscription(sql, cfg, uid, { now: at, send: silent.send })).toBe("stopping");
+    await applyCallback(sql, cb(`${month}_WFPREG-2`, 399), new Date("2027-02-28T10:00:00Z"));
+    expect((await refundRequests(sql, { userId: uid }))[0]).toMatchObject({ reason: "charged_after_stop", amount: 399, orderId: `${month}_WFPREG-2` });
+    expect((await checkSubscriptions(sql, cfg, { now: at, send: ok.send })).stopped).toEqual([month]);
+    expect(ok.calls[0]).toEqual(["SUSPEND", month]);
+    expect((await accessUntil(sql, uid))!.toISOString().slice(0, 10)).toBe("2027-03-28"); // no spare days: the paid period only
+    expect(await resumeSubscription(sql, cfg, uid, { now: at, send: ok.send })).toBe(true);
+    expect((await subscriptionOf(sql, uid))!.status).toBe("active");
+    await stopSubscription(sql, cfg, uid, { now: at, send: ok.send });
+    expect(await checkSubscriptions(sql, cfg, { now: new Date("2027-03-28T09:00:00Z"), send: ok.send })).toMatchObject({ ended: 1 });
+    expect(await subscriptionOf(sql, uid)).toBeNull();
+  });
+
+  it("knows what can be returned", () => {
+    const o = (plan: string, amount: number, first: boolean) => ({ plan, amount, first, status: "approved", paidAt: now });
+    expect(refundable(o("copilot_month", 399, true), new Date(+now + 10 * DAY))).toEqual({ amount: 399, reason: "first_14_days" });
+    expect(refundable(o("copilot_month", 399, false), new Date(+now + 10 * DAY))).toBeNull();
+    expect(refundable(o("months_3", 899, false), new Date(+now + 20 * DAY))).toEqual({ amount: 500, reason: "found_job" });
+    expect(refundable(o("months_3", 899, false), new Date(+now + 40 * DAY))).toEqual({ amount: 101, reason: "found_job" });
+    expect(refundable(o("months_3", 899, false), new Date(+now + 75 * DAY))).toBeNull();
+  });
+
+  it("sends a refund and closes the request", async () => {
+    const [r] = await refundRequests(sql, { userId: uid, open: true });
+    expect(await payRefund(sql, cfg, r!.id, { send: bank(1, { transactionStatus: "Declined", reason: "no money" }).send })).toEqual({ ok: false, note: "no money" });
+    expect((await payRefund(sql, cfg, r!.id, { send: bank(1100, { transactionStatus: "Refunded" }).send })).ok).toBe(true);
+    expect(await refundRequests(sql, { userId: uid, open: true })).toEqual([]);
+  });
+
+  it("writes one receipt and sends it once", async () => {
+    process.env.SMTP_URL = "smtp://x"; process.env.MAIL_FROM = "a@b.c";
+    const a = { what: "approved", orderId: month, userId: uid, fresh: true };
+    await mailAfterPayment(sql, a, "https://example.test", 14); await mailAfterPayment(sql, a, "https://example.test", 14);
+    const got: { to: string; subject: string; text: string }[] = [];
+    expect(await sendWaitingMail(sql, async (m) => { got.push(m); })).toBe(1);
+    expect(got[0]).toMatchObject({ to: "pay@example.test", subject: "Оплату 399 ₴ отримано" });
+    expect((await sql`select body from mails where user_id = ${uid}`)[0]!.body).toBeNull();
+    delete process.env.SMTP_URL; delete process.env.MAIL_FROM;
+  });
+
+  it("keeps the payment and forgets the person", async () => {
+    const other = "3b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9f";
+    await sql`insert into auth.users (id, email) values (${other}, 'gone@example.test')`; await ensureProfile(sql, other);
+    const f = await createOrder(sql, cfg, other, "months_3", { now });
+    await applyCallback(sql, cb(f.orderReference, 899), now);
+    await deleteUserData(sql, other);
+    expect((await sql`select user_id, status from orders where id = ${String(f.orderReference)}`)[0]).toEqual({ user_id: null, status: "approved" });
   });
 });
 
@@ -161,7 +254,7 @@ describe("data export", () => {
     const { exportUserData } = await import("../src/index.js");
     const d = await exportUserData(sql, "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e");
     expect(d.profile).toBeTruthy();
-    expect((d.orders as unknown[]).length).toBe(1);
+    expect((d.orders as unknown[]).length).toBe(3);
     expect(Object.keys(d)).toContain("application_events");
   });
 });

@@ -3,10 +3,11 @@
  *   BASE=http://localhost:3000 ADMIN_LINK="<link from scripts/admin.ts>" node scripts/e2e/site.cjs
  * Needs Playwright with Chromium, a running web + worker with a few crawled jobs, and a
  * worker that can parse CVs (a fake CLAUDE_BIN is enough). Creates accounts: use a throwaway database.
+ * WFP_SECRET=<the same as the site has> with PAYWALL=1 on the site also buys a subscription from a pretend bank.
  * SHOTS=<folder> saves every screen. AXE=<path to axe.min.js> also checks accessibility rules.
  */
 const { chromium, devices } = require("playwright");
-const { join } = require("node:path");
+const { join } = require("node:path"), { createHmac } = require("node:crypto");
 
 const BASE = process.env.BASE ?? "http://localhost:3000", { SHOTS, AXE } = process.env;
 const CV = join(__dirname, "../concierge/sample/cv.txt");
@@ -75,7 +76,7 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   await p.locator(".vac").first().click(); await p.waitForURL("**/app/jobs/*"); await look(p, "16-job");
   const first = p.url();
   await press(p, "Зберегти"); await amountIs(p, "Збережені", 1);
-  await press(p, "Не те"); await p.locator(".menu button", { hasText: /рівень/i }).click(); await toast(p, "Приховали"); await amountIs(p, "Приховані", 1);
+  await press(p, "Не те"); await p.locator("dialog[open] .choices button", { hasText: /рівень/i }).click(); await toast(p, "Приховали"); await amountIs(p, "Приховані", 1);
   await p.waitForURL((u) => String(u) !== first);
   await p.locator(".toast").getByRole("button", { name: "Повернути" }).click(); await amountIs(p, "Приховані", 0);
   await p.getByLabel("Пошук за посадою або компанією").fill("zzzz"); await press(p, "Очистити пошук"); await p.locator(".vac").first().waitFor();
@@ -97,14 +98,44 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
 
   await go(p, "/app/settings", "23-settings"); await go(p, "/app/billing", "24-billing"); await go(p, "/privacy", "25-privacy"); await go(p, "/app/nothing", "26-404");
   await go(p, "/admin", "27-admin-hidden"); check(await p.getByText("Такої сторінки немає").count() > 0, "a normal user sees the admin panel");
-  await go(p, "/app/profile", "28-profile"); await p.locator("label", { hasText: "Гібрид" }).click(); await press(p, "Зберегти умови"); await toast(p, "Умови збережено");
+  await go(p, "/app/profile", "28-profile"); await p.locator("label", { hasText: "Гібрид" }).click(); await press(p, "Зберегти"); await toast(p, "Умови збережено");
   step = "export"; check((await (await p.request.get(`${BASE}/api/me/export`)).json()).account.email === email, "export");
 
   // The same pages on a phone.
   const m = await open(iphone);
   await m.context().addCookies(await p.context().cookies());
   for (const [path, name] of [["/", "home"], ["/app", "overview"], ["/app/jobs", "jobs"], [new URL(first).pathname, "job"], ["/app/applications", "applications"], ["/app/report", "report"], ["/app/profile", "profile"], ["/app/cv", "cv"], ["/app/cv/check", "facts"], ["/app/settings", "settings"], ["/app/billing", "billing"], ["/privacy", "privacy"]]) await go(m, path, `m-${name}`);
-  step = "m-more"; await m.goto(`${BASE}/app`); await press(m, "Ще"); await m.locator(".more").getByRole("link", { name: "Профіль" }).click(); await m.waitForURL("**/app/profile");
+  // Between a phone and a desk: pictures must fit, whatever the width.
+  const t = await open({ viewport: { width: 820, height: 1100 } });
+  await t.context().addCookies(await p.context().cookies());
+  for (const [path, name] of [["/", "home"], ["/app", "overview"], ["/app/jobs", "jobs"], ["/app/report", "report"]]) await go(t, path, `t-${name}`);
+
+  // On a phone, with a thumb: a letter, copied and sent, three free ones, then the subscription and back to the same vacancy.
+  const inBar = (text) => m.locator(".jobbar").getByRole("button", { name: text }).click();
+  if (process.env.WFP_SECRET) {
+    step = "m-bank"; await m.context().route(/secure\.wayforpay\.com/, async (r) => {
+      const f = Object.fromEntries(new URLSearchParams(r.request().postData())), sign = (a) => createHmac("md5", process.env.WFP_SECRET).update(a.join(";")).digest("hex");
+      const c = { merchantAccount: f.merchantAccount, orderReference: f.orderReference, amount: Number(f.amount), currency: "UAH", authCode: "541963", cardPan: "44****4242", transactionStatus: "Approved", reasonCode: 1100 };
+      c.merchantSignature = sign([c.merchantAccount, c.orderReference, c.amount, c.currency, c.authCode, c.cardPan, c.transactionStatus, c.reasonCode]);
+      const forged = await fetch(`${BASE}/api/pay/wayforpay`, { method: "POST", body: JSON.stringify({ ...c, merchantSignature: "0" }) }); check(forged.status === 400, "a forged payment was accepted");
+      const a = await fetch(`${BASE}/api/pay/wayforpay`, { method: "POST", body: JSON.stringify(c) }); check((await a.json()).status === "accept", "the callback was refused");
+      const back = new URL(f.returnUrl); await r.fulfill({ contentType: "text/html", body: `<form method="post" action="${BASE}${back.pathname}${back.search}"></form><script>document.forms[0].submit()</script>` });
+    });
+    await m.goto(`${BASE}/app/jobs`); await m.locator(".vac").first().click(); await m.waitForURL("**/app/jobs/*");
+    const sheet = m.locator("dialog[open]");
+    for (let i = 0; i < 5; i++) {
+      step = `m-letter-${i}`; await inBar(/Скласти відгук/); await m.locator("#msg").or(sheet).first().waitFor({ timeout: 30000 });
+      if (await sheet.count()) break;
+      const was = m.url(); await inBar("Далі"); await m.waitForURL((u) => String(u) !== was); await m.locator(".jobbar").getByRole("button", { name: /Скласти відгук/ }).waitFor();
+    }
+    await look(m, "m-pay"); await m.goBack(); await sheet.waitFor({ state: "detached" }); check(/\/app\/jobs\/./.test(m.url()), "Back left the vacancy instead of closing the sheet");
+    const wanted = new URL(m.url()).pathname;
+    step = "m-buy"; await inBar(/Скласти відгук/); await sheet.getByRole("button", { name: /Місяць за/ }).click(); await look(m, "m-confirm"); await sheet.getByRole("button", { name: /Підписатися|Оплатити/ }).click();
+    await m.waitForURL("**/app/billing?order=*"); await m.getByText("Оплату отримано").waitFor(); await m.waitForURL((u) => u.pathname === wanted); await m.locator("#msg").waitFor({ timeout: 30000 }); await look(m, "m-paid-letter");
+    await go(m, "/app/billing", "m-subscribed"); await m.getByRole("button", { name: "Вимкнути продовження" }).click(); await toast(m, /вимкнено|Прийняли/);
+    await m.getByRole("button", { name: "Повернути гроші" }).click(); await m.getByRole("button", { name: "Так, повернути" }).click(); await m.getByText(/Запит на повернення/).first().waitFor(); await look(m, "m-refund");
+  }
+  step = "m-more"; await m.goto(`${BASE}/app`); await press(m, "Ще"); await m.locator("dialog[open]").getByRole("link", { name: "Профіль" }).click(); await m.waitForURL("**/app/profile");
 
   // Old sessions end when the password changes.
   await go(p, "/app/settings", "23-settings"); await p.getByLabel("Поточний пароль").fill("test password 1"); await p.getByLabel("Новий пароль").fill("test password 2");
@@ -129,7 +160,7 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   // Delete everything and make sure the login is gone.
   const d = await open(); step = "50-delete"; await d.goto(`${BASE}/register`); await d.getByLabel("Пошта").fill(`bye.${stamp}@example.com`); await d.getByLabel("Пароль").fill("test password 1"); await press(d, "Зареєструватися"); await d.waitForURL("**/app");
   await d.goto(`${BASE}/app/settings`); await d.getByText("Видалити акаунт і всі дані").click(); await d.locator("#confirm").fill("видалити"); await press(d, "Видалити все"); await d.waitForURL("**deleted=1");
-  await d.goto(`${BASE}/login`); await d.getByLabel("Пошта").fill(`bye.${stamp}@example.com`); await d.getByLabel("Пароль").fill("test password 1"); await press(d, "Увійти"); await d.waitForURL("**error=wrong_password");
+  await d.goto(`${BASE}/login`); await d.getByLabel("Пошта").fill(`bye.${stamp}@example.com`); await d.getByLabel("Пароль").fill("test password 1"); await press(d, "Увійти"); await d.getByRole("alert").or(d.locator(".notice.error")).first().waitFor(); check(d.url().includes("/login"), "a deleted account can still log in");
   await b.close();
 })().catch((e) => problems.push(`${step}: stopped: ${e.message.split("\n").slice(0, 4).join(" ")}`)).finally(() => {
   console.log(problems.length ? `${problems.length} problems\n${problems.join("\n")}` : "all good");

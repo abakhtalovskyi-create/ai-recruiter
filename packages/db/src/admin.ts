@@ -36,7 +36,7 @@ export async function overview(sql: Sql): Promise<Overview> {
     (select count(*)::int from cv_uploads where status = 'failed') as "cvFailed",
     (select count(*)::int from jobs where closed_at is null) as "openJobs",
     (select count(*)::int from jobs where first_seen_at > now() - interval '24 hours') as "newJobs24h",
-    (select coalesce(sum(amount_uah), 0)::int from orders where status = 'approved' and paid_at > now() - interval '30 days') as "revenue30d",
+    (select coalesce(sum(amount_uah - coalesce(refund_uah, 0)), 0)::int from orders where status in ('approved','refunded') and paid_at > now() - interval '30 days') as "revenue30d",
     (select count(distinct user_id)::int from orders where status = 'approved' and amount_uah > 0 and access_until > now()) as paying`;
   return r as unknown as Overview;
 }
@@ -149,7 +149,7 @@ export async function saveQuery(sql: Sql, q: { source: string; query: string; pa
 export interface OrderRow { id: string; userId: string; email: string; plan: string; amount: number; status: string; createdAt: Date; paidAt: Date | null; accessUntil: Date | null }
 
 export async function listOrders(sql: Sql, o: { userId?: string } = {}): Promise<OrderRow[]> {
-  const rows = await sql`select o.*, u.email from orders o join auth.users u on u.id = o.user_id
+  const rows = await sql`select o.*, u.email from orders o left join auth.users u on u.id = o.user_id
     where ${o.userId ? sql`o.user_id = ${o.userId}` : sql`true`} order by o.created_at desc limit 200`;
   return rows.map((r) => ({ id: r.id, userId: r.user_id, email: r.email, plan: r.plan, amount: r.amount_uah, status: r.status, createdAt: r.created_at, paidAt: r.paid_at, accessUntil: r.access_until }));
 }

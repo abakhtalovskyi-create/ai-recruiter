@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 import { type DraftLine, type LedgerIssue, checkLines } from "../profile/ledger.js";
-import { requiredAndNice } from "../profile/skills.js";
+import { jobAsks } from "../profile/asks.js";
 import { plural } from "../text.js";
 import type { Fact, Job, ProofProfile } from "../types.js";
 
@@ -66,7 +66,7 @@ const isEnglish = (s: string) => (s.match(/[a-z]/gi)?.length ?? 0) > 2 * (s.matc
  * short message around them. Always passes the ledger because it only quotes facts.
  */
 export function templateDraft(p: ProofProfile, job: Job): Draft {
-  const { required, nice } = requiredAndNice(job.description);
+  const { required, nice } = jobAsks(job);
   const want = new Set([...required, ...nice]);
   const score = (f: Fact) => {
     const t = f.text.toLowerCase();

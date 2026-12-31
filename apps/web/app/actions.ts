@@ -1,11 +1,12 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { type Fact, SKIP_REASONS, type ProofProfile, type Workplace, match, normalise } from "@air/core";
 import {
-  type AppStatus, type StatusBefore, addFact, changePassword, createCvUpload, decide, deleteLogin, deleteUserData, editDraft, editFact, followedUp, hasAccess,
-  listApplications, loadProfile, login, markApplied, register, removeFact, restoreStatus, rowToJob, saveDraft, savePreferences, setConfirmed, setNotes, setStatus,
-  unapply, useReset,
+  type AppStatus, PAY_URL, type StatusBefore, accessOf, addFact, askRefund, changePassword, createCvUpload, createOrder, createReset, decide, deleteLogin, deleteUserData,
+  editDraft, editFact, followedUp, isPlan, letters, listApplications, loadDraft, loadProfile, login, mailOn, markApplied, mayAskReset, queueMail, register, removeFact, restoreStatus,
+  resumeSubscription, rowToJob, saveDraft, savePreferences, seller, setConfirmed, setNotes, setStatus, stopForDeletion, stopSubscription, unapply, useReset, userByEmail,
 } from "@air/db";
 import type { Found } from "@/components/shell";
 import { clientIp, requireUser, signOut, startSession } from "@/lib/auth";
@@ -14,6 +15,7 @@ import { type CheckState, checkVacancy } from "@/lib/check";
 import { sql } from "@/lib/db";
 import { confirmedOnly, makeDraft } from "@/lib/draft";
 import { currentJobs } from "@/lib/jobs";
+import { offer, wfpConfig } from "@/lib/pay";
 import { toRow } from "@/lib/rows";
 import { putCv, removeCvs } from "@/lib/storage";
 
@@ -21,20 +23,41 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const str = (form: FormData, k: string) => String(form.get(k) ?? "");
 const back = (path: string, error: string): never => redirect(`${path}${path.includes("?") ? "&" : "?"}error=${error}`);
 
-export async function signIn(form: FormData): Promise<void> {
-  const r = await login(sql, str(form, "email"), str(form, "password"), { ip: await clientIp() });
-  if (!r.ok) return back("/login", r.reason);
+export type FormState = { error: string; email?: string; done?: boolean } | null;
+
+/** The vacancy a guest asked about: it waits for them until the CV is read. */
+async function remember(form: FormData): Promise<void> {
+  const job = str(form, "job");
+  if (/^[\w:.-]{3,120}$/.test(job)) (await cookies()).set("air_job", job, { path: "/app", maxAge: 7 * 86_400, httpOnly: true, sameSite: "lax" });
+}
+
+/** Errors come back to the form with the address still in it. */
+export async function signIn(_: FormState, form: FormData): Promise<FormState> {
+  const email = str(form, "email").trim(), r = await login(sql, email, str(form, "password"), { ip: await clientIp() });
+  if (!r.ok) return { error: r.reason, email };
   await startSession(r.user);
   redirect("/app");
 }
 
-export async function signUp(form: FormData): Promise<void> {
+export async function signUp(_: FormState, form: FormData): Promise<FormState> {
   const email = str(form, "email").trim();
-  if (!EMAIL.test(email) || email.length > 254) return back("/register", "email");
+  if (!EMAIL.test(email) || email.length > 254) return { error: "email", email };
   const r = await register(sql, email, str(form, "password"), { ip: await clientIp() });
-  if (!r.ok) return back("/register", r.reason);
+  if (!r.ok) return { error: r.reason === "too_many" ? "too_many_new" : r.reason, email };
   await startSession(r.user);
+  await remember(form);
   redirect("/app");
+}
+
+/** Always the same answer, so nobody can learn who has an account here. */
+export async function forgot(_: FormState, form: FormData): Promise<FormState> {
+  const email = str(form, "email").trim();
+  if (!EMAIL.test(email) || email.length > 254) return { error: "email", email };
+  if (!mailOn()) return { error: "no_mail", email };
+  if (!(await mayAskReset(sql, email, { ip: await clientIp() }))) return { error: "too_many_new", email };
+  const u = await userByEmail(sql, email);
+  if (u) await queueMail(sql, { userId: u.id, to: u.email, kind: "reset", ...letters.reset({ link: `${process.env.APP_URL ?? ""}/reset?token=${await createReset(sql, u.id)}`, seller: seller() }) });
+  return { error: "", email, done: true };
 }
 
 export async function resetPassword(form: FormData): Promise<void> {
@@ -63,7 +86,8 @@ const CV_PER_DAY = 10, DRAFTS_PER_DAY = 40;
 /** Upload → text. The worker turns the text into a profile in the background. */
 export async function uploadCv(form: FormData): Promise<void> {
   const user = await requireUser();
-  const file = form.get("cv");
+  const pasted = str(form, "text").replace(/\u0000/g, "").trim(), given = form.get("cv");
+  const file = pasted ? new File([pasted], "Вставлений текст.txt", { type: "text/plain" }) : given;
   if (!(file instanceof File) || file.size === 0) return back("/app/cv", "nofile");
   if (file.size > MAX_BYTES) return back("/app/cv", "big");
   if (form.get("consent") !== "on") return back("/app/cv", "consent");
@@ -74,7 +98,7 @@ export async function uploadCv(form: FormData): Promise<void> {
   let text = "";
   // A copy: the PDF reader takes the buffer away.
   try { text = await cvText(bytes.slice(), file.type, file.name); }
-  catch (e) { return back("/app/cv", e instanceof ReadError ? e.code : "damaged"); }
+  catch (e) { return back("/app/cv", pasted ? "short" : e instanceof ReadError ? e.code : "damaged"); }
 
   const safeName = file.name.replace(/[^\w.\-]+/g, "_").slice(-80);
   const path = `${user.id}/${Date.now()}-${safeName}`;
@@ -111,13 +135,13 @@ export async function savePrefs(form: FormData): Promise<{ error?: string }> {
   return {};
 }
 
-/** How many open vacancies pass the conditions in the form, before saving them. */
-export async function countPrefs(form: FormData): Promise<number> {
+/** How many open vacancies pass the conditions in the form, before saving them, with a few titles to see that we understood. */
+export async function countPrefs(form: FormData): Promise<{ n: number; examples: string[] }> {
   const user = await requireUser(), prefs = prefsFrom(form);
-  if (!prefs.targetRoles.length || !prefs.workplaces.length) return 0;
+  if (!prefs.targetRoles.length || !prefs.workplaces.length) return { n: 0, examples: [] };
   const p = await loadProfile(sql, user.id);
-  const who: ProofProfile = { ...p!, ...prefs, facts: [], skills: [] };
-  return (await currentJobs()).filter((j) => match(who, j).eligible).length;
+  const who: ProofProfile = { ...p!, ...prefs, facts: [], skills: [] }, fit = (await currentJobs()).filter((j) => match(who, j).eligible);
+  return { n: fit.length, examples: [...new Set(fit.map((j) => j.title.trim()))].slice(0, 3) };
 }
 
 export async function confirmFactsNow(ids: string[], on: boolean): Promise<void> {
@@ -144,6 +168,7 @@ export async function removeFactNow(id: string): Promise<void> {
 export async function deleteMe(form: FormData): Promise<void> {
   const user = await requireUser();
   if (str(form, "confirm").trim().toUpperCase() !== "ВИДАЛИТИ") return back("/app/settings", "confirm");
+  await stopForDeletion(sql, wfpConfig(), user.id);
   await removeCvs(await deleteUserData(sql, user.id));
   await deleteLogin(sql, user.id);
   await signOut();
@@ -158,17 +183,66 @@ async function jobAndProfile(userId: string, jobId: string) {
   if (!row || !p?.facts.some((f) => f.confirmed)) redirect("/app");
   return { job: rowToJob(row as never), profile: confirmedOnly(p) };
 }
-export async function draftNow(id: string): Promise<{ error?: string }> {
+export interface DraftAnswer { error?: string; /** Free letters are used up. */ needPay?: boolean; /** Free letters left after this one, when they are counted. */ left?: number }
+export async function draftNow(id: string): Promise<DraftAnswer> {
   const user = await requireUser();
   const { job, profile } = await jobAndProfile(user.id, id);
-  if (!(await hasAccess(sql, user.id))) redirect("/app/billing?need=1");
+  const [access, old] = await Promise.all([accessOf(sql, user.id), loadDraft(sql, user.id, id)]);
+  // A letter once received can be rewritten. A template one was never counted, so it does not open the door.
+  if (!access.canWrite && (!old || old.source === "template")) return { needPay: true };
   const [n] = await sql<{ n: number }[]>`select count(*)::int as n from events where user_id = ${user.id} and name = 'draft' and at > now() - interval '24 hours'`;
   if (n!.n >= DRAFTS_PER_DAY) return { error: "На сьогодні ліміт текстів вичерпано. Спробуй завтра." };
   await sql`insert into events (user_id, name) values (${user.id}, 'draft')`;
-  try { await saveDraft(sql, user.id, id, await makeDraft(profile, job)); }
-  catch (e) { console.error("draft", id, e); return { error: "Не вдалося скласти текст. Спробуй ще раз за хвилину." }; }
+  try {
+    const d = await makeDraft(profile, job);
+    // The model was out of reach: the letter they already have is better than a template.
+    if (d.source === "template" && old && old.source !== "template") return { error: "Зараз AI не відповідає, тому лишили попередній текст. Спробуй за кілька хвилин." };
+    await saveDraft(sql, user.id, id, d, access.plan === "free" && d.source !== "template");
+  } catch (e) { console.error("draft", id, e); return { error: "Не вдалося скласти текст. Спробуй ще раз за хвилину." }; }
   revalidatePath("/app", "layout");
-  return {};
+  return access.plan === "free" ? { left: (await accessOf(sql, user.id)).freeLeft } : {};
+}
+
+// ---- Subscription ----
+
+/** An order and the fields for the bank's page. Only from a button: opening or going back to an address never creates one. */
+export async function startPayment(plan: string, jobId?: string): Promise<{ error: string } | { url: string; fields: [string, string][] }> {
+  const user = await requireUser(), cfg = wfpConfig();
+  if (!cfg || !offer().open || !isPlan(plan)) return { error: "Оплату ще не підключено." };
+  const [n] = await sql<{ n: number }[]>`select count(*)::int as n from orders where user_id = ${user.id} and created_at > now() - interval '1 hour'`;
+  if (n!.n >= 20) return { error: "Забагато спроб. Спробуй за годину або напиши нам." };
+  const [job] = jobId ? await sql`select id from jobs where id = ${String(jobId)}` : [];
+  const fields = await createOrder(sql, cfg, user.id, plan, { jobId: job?.id as string | undefined, email: user.email });
+  return { url: PAY_URL, fields: Object.entries(fields).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x): [string, string] => [k, x])) };
+}
+
+export interface PayState { status: string; jobId: string | null }
+export async function payState(orderId: string): Promise<PayState | null> {
+  const user = await requireUser();
+  const [o] = await sql`select status, job_id from orders where id = ${String(orderId)} and user_id = ${user.id}`;
+  return o ? { status: o.status as string, jobId: o.job_id as string | null } : null;
+}
+
+export async function stopRenewal(): Promise<"stopped" | "stopping" | "none"> {
+  const user = await requireUser(), cfg = wfpConfig();
+  if (!cfg) return "none";
+  const r = await stopSubscription(sql, cfg, user.id);
+  if (r !== "none" && mailOn()) {
+    const a = await accessOf(sql, user.id);
+    await queueMail(sql, { userId: user.id, to: user.email, kind: "stopped", onceKey: `stopped:${a.sub?.id}:${a.until?.toISOString().slice(0, 10)}`, ...letters.stopped({ app: process.env.APP_URL ?? "", until: a.until, seller: seller() }) });
+  }
+  revalidatePath("/app", "layout");
+  return r;
+}
+export async function resumeRenewal(): Promise<boolean> {
+  const user = await requireUser(), cfg = wfpConfig(), ok = !!cfg && (await resumeSubscription(sql, cfg, user.id));
+  revalidatePath("/app", "layout");
+  return ok;
+}
+export async function refundNow(orderId: string): Promise<number | null> {
+  const user = await requireUser(), r = await askRefund(sql, user.id, String(orderId));
+  revalidatePath("/app", "layout");
+  return r?.amount ?? null;
 }
 
 /** Skip (with a reason), save, or take the choice back; the ranking learns from both. */

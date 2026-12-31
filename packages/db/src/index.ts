@@ -8,3 +8,4 @@ export * from "./payments.js";
 export * from "./users.js";
 export * from "./queue.js";
 export * from "./admin.js";
+export * from "./mail.js";

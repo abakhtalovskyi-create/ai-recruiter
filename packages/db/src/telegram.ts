@@ -42,12 +42,13 @@ export async function userByChat(sql: Sql, chatId: number): Promise<string | und
 }
 
 /** People to send a digest to: linked chat and at least one confirmed fact. */
-export async function digestRecipients(sql: Sql): Promise<{ userId: string; chatId: number }[]> {
+export async function digestRecipients(sql: Sql, only?: "paid" | "free", now = new Date()): Promise<{ userId: string; chatId: number }[]> {
   const rows = await sql<{ user_id: string; telegram_chat_id: string }[]>`
     select p.user_id, p.telegram_chat_id from profiles p
     where p.telegram_chat_id is not null
       and not exists (select 1 from auth.users u where u.id = p.user_id and u.blocked_at is not null)
-      and exists (select 1 from facts f where f.user_id = p.user_id and f.confirmed)`;
+      and exists (select 1 from facts f where f.user_id = p.user_id and f.confirmed)
+      and ${only ? sql`${only === "paid"} = exists (select 1 from orders o where o.user_id = p.user_id and o.status = 'approved' and o.access_until > ${now})` : sql`true`}`;
   return rows.map((r) => ({ userId: r.user_id, chatId: Number(r.telegram_chat_id) }));
 }
 

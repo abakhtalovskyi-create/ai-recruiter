@@ -75,6 +75,8 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 - Learning from "Подаюсь / Не те" with reasons; Jooble partner API as a second source (`JOOBLE_API_KEY`).
 - Application drafts from confirmed facts only (Claude with the ledger guard, or a fact-quoting template), tracker,
   follow-up reminders in Telegram, silent applications marked ghosted at 21 days.
-- WayForPay payments in UAH (one-off, no auto-renew) and a 14-day trial behind `PAYWALL=1`.
+- Subscription through WayForPay behind `PAYWALL=1`: report, vacancies, tracker and three letters are free for good; 399 ₴ a month
+  (renews itself, one tap stops it, a letter comes three days before) or 899 ₴ for three months in one payment. Full refund within
+  14 days of the first payment, and on three months the unused part when a job is found. Refunds are asked for with a button and sent from `/admin/payments`.
 - Weekly coach on Mondays: the funnel leak and three experiments.
 - Data export (`/api/me/export`), full deletion, privacy page. Deployment: see `DEPLOY.md`.

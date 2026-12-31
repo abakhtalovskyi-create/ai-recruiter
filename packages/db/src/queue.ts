@@ -1,6 +1,7 @@
 import type { CvExtraction, Workplace } from "@air/core";
 import { toProfile } from "@air/core";
 import type { Sql } from "./client.js";
+import { letters, mailOn, queueMail, seller } from "./mail.js";
 import { loadProfile, saveProfile, setCvExtraction } from "./profiles.js";
 
 export const MAX_CV_ATTEMPTS = 3;
@@ -71,6 +72,11 @@ export async function applyExtraction(sql: Sql, uploadId: string, x: CvExtractio
     }
   }
   const p = await saveProfile(sql, next, { cvUploadId: uploadId });
+  if (mailOn() && p.facts.length && !p.facts.some((f) => f.confirmed)) {
+    const [a] = await sql<{ email: string | null }[]>`select email from auth.users where id = ${u.user_id}`;
+    // Ten minutes later, and only if the facts are still waiting: most people stay on the page.
+    if (a?.email) await queueMail(sql, { userId: u.user_id, to: a.email, kind: "cv_ready", onceKey: `cv:${uploadId}`, delayMinutes: 10, ...letters.cvReady({ app: process.env.APP_URL ?? "", facts: p.facts.length, seller: seller() }) });
+  }
   return { facts: p.facts.length, skills: p.skills.length };
 }
 

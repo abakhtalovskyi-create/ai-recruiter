@@ -7,7 +7,8 @@ const scrypt = promisify(_scrypt) as (pw: string, salt: Buffer, len: number) => 
 export const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
 const WINDOW_MS = 15 * 60_000;
-const PER_EMAIL = 8, PER_IP = 40, REGISTER_PER_IP = 10;
+const PER_EMAIL = 8, PER_IP = 40, REGISTER_PER_IP = 120, RESET_PER_EMAIL = 3, RESET_PER_IP = 20;
+// Mobile operators put thousands of people behind one address, so the limit per address only stops a flood.
 
 export async function hashPassword(pw: string): Promise<string> {
   const salt = randomBytes(16);
@@ -99,7 +100,21 @@ export async function changePassword(sql: Sql, userId: string, current: string, 
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
-/** One-time link token, valid 24 hours. We have no mail service, so an admin passes the link on. */
+/** Whether this address may ask for another reset letter now; a yes is counted. */
+export async function mayAskReset(sql: Sql, emailRaw: string, o: AuthOpts = {}): Promise<boolean> {
+  const email = clean(emailRaw), now = o.now ?? new Date(), ip = o.ip ?? null, since = new Date(now.getTime() - 4 * WINDOW_MS);
+  const [n] = await sql<{ e: number; i: number }[]>`select count(*) filter (where email = ${email})::int as e, count(*) filter (where ip = ${ip})::int as i
+    from login_attempts where kind = 'reset' and at > ${since} and (email = ${email} or ip = ${ip})`;
+  if (n!.e >= RESET_PER_EMAIL || n!.i >= RESET_PER_IP) return false;
+  await sql`insert into login_attempts (email, ip, kind, at) values (${email}, ${ip}, 'reset', ${now})`;
+  return true;
+}
+export async function userByEmail(sql: Sql, email: string): Promise<{ id: string; email: string } | undefined> {
+  const [u] = await sql<{ id: string; email: string }[]>`select id, email from auth.users where lower(email) = ${clean(email)} and blocked_at is null`;
+  return u;
+}
+
+/** One-time link token, valid 24 hours. Sent by mail, or passed on by an admin when mail is not set up. */
 export async function createReset(sql: Sql, userId: string, now = new Date()): Promise<string> {
   const token = randomBytes(32).toString("base64url");
   await sql`delete from password_resets where user_id = ${userId}`;

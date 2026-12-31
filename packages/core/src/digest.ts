@@ -63,9 +63,8 @@ const RESPONSE_UA: Record<string, string> = { "Very high": "дуже актив�
 export function digestCard(x: DigestItem): string {
   const s = x.job.signals ?? {};
   const lines = [`<b>${esc(x.job.title)}</b>`, esc(x.job.company)];
-  const facts: string[] = [`збіг ${x.match.score}`];
-  if (s.responseActivity) facts.push(`рекрутер відповідає ${RESPONSE_UA[s.responseActivity] ?? esc(s.responseActivity)}`);
-  if (s.applications30d != null) facts.push(`${s.applications30d} відгуків`);
+  const facts: string[] = s.responseActivity ? [`рекрутер відповідає ${RESPONSE_UA[s.responseActivity] ?? esc(s.responseActivity)}`] : [];
+  if (s.applications30d != null) facts.push(`${s.applications30d} ${plural(s.applications30d, "відгук", "відгуки", "відгуків")}`);
   if (x.job.salary?.min || x.job.salary?.max) {
     const m = (v?: number) => (v ? `$${Math.round(v / 12).toLocaleString("en-US")}` : "");
     facts.push([m(x.job.salary.min), m(x.job.salary.max)].filter(Boolean).join("–") + "/міс");
@@ -77,7 +76,7 @@ export function digestCard(x: DigestItem): string {
   return lines.join("\n");
 }
 
-export function digestIntro(n: number): string {
+export function digestIntro(n: number, span: "day" | "week" = "day"): string {
   if (!n) return "Сьогодні нових вакансій, які тобі добре підходять, немає. Краще пропустити день, ніж подаватися абикуди.";
-  return `Сьогодні ${n} ${plural(n, "вакансія", "вакансії", "вакансій")} під тебе. Натисни «Подаюсь» або «Не те», так наступні добірки будуть точнішими.`;
+  return `${span === "day" ? "Сьогодні" : "За тиждень"} ${n} ${plural(n, "вакансія", "вакансії", "вакансій")} під тебе. Натисни «Подаюсь» або «Не те», так наступні добірки будуть точнішими.`;
 }

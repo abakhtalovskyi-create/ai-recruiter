@@ -1,5 +1,5 @@
 import { type WeekNumbers, coachMessage, coachWeek, match } from "@air/core";
-import { type Sql, digestRecipients, funnel, loadProfile, openJobs } from "@air/db";
+import { type Sql, digestRecipients, funnel, loadProfile, openJobs, paywall } from "@air/db";
 import type { Call } from "./api.js";
 
 const DAY = 86_400_000;
@@ -18,7 +18,7 @@ export async function weekNumbers(sql: Sql, userId: string, from: Date, to: Date
 export async function sendWeeklyCoach(sql: Sql, tg: Call, now = new Date(), log = (..._: unknown[]) => {}) {
   const weekStart = new Date(now.getTime() - 7 * DAY), prevStart = new Date(now.getTime() - 14 * DAY);
   let sent = 0;
-  for (const r of await digestRecipients(sql)) {
+  for (const r of await digestRecipients(sql, paywall() ? "paid" : undefined, now)) {
     try {
       const w = await weekNumbers(sql, r.userId, weekStart, now);
       const last = await weekNumbers(sql, r.userId, prevStart, weekStart);

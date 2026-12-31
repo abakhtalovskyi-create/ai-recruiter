@@ -60,8 +60,9 @@ describe("accounts", () => {
     await user("ip@example.com", "right password");
     expect(await login(sql, "ip@example.com", "right password", { ip: "10.0.0.1" })).toEqual({ ok: false, reason: "too_many" });
     expect((await login(sql, "ip@example.com", "right password", { ip: "10.0.0.2" })).ok).toBe(true);
-    for (let i = 0; i < 10; i++) expect((await register(sql, `r${i}@example.com`, "right password", { ip: "10.0.0.3" })).ok).toBe(true);
-    expect(await register(sql, "r10@example.com", "right password", { ip: "10.0.0.3" })).toEqual({ ok: false, reason: "too_many" });
+    expect((await register(sql, "r0@example.com", "right password", { ip: "10.0.0.9" })).ok).toBe(true);
+    await sql`insert into login_attempts (email, ip, kind) select 'f' || i || '@example.com', '10.0.0.9', 'register' from generate_series(1, 119) i`;
+    expect(await register(sql, "r10@example.com", "right password", { ip: "10.0.0.9" })).toEqual({ ok: false, reason: "too_many" });
   });
 
   it("ends sessions on password change, block and delete", async () => {
@@ -264,7 +265,7 @@ describe("admin", () => {
 
   it("records a skip or save for a job that was never in a digest", async () => {
     const u = await user("pick@example.com");
-    const m = { jobId: "djinni:djinni:1", score: 70, eligible: true, blockers: [], matched: [], missing: [], unproven: [], reasons: [] };
+    const m = { jobId: "djinni:djinni:1", score: 70, eligible: true, blockers: [], matched: [], missing: [], unproven: [], reasons: [], read: true };
     await decide(sql, u.id, m, "skip", "level");
     expect((await decisionMap(sql, u.id)).get(m.jobId)).toEqual({ decision: "skip", reason: "level" });
     await decide(sql, u.id, m, null);

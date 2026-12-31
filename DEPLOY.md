@@ -35,7 +35,7 @@ docker compose exec web pnpm -s tsx scripts/admin.ts you@example.com
 ```
 
 The admin panel is at `/admin`: product and system status, users, CV queue, vacancies and crawls, payments.
-There is no mail service, so forgotten passwords go through it too: open the user and create a one-time link.
+Without a mail service (below) forgotten passwords go through it too: open the user and create a one-time link.
 
 First crawl right away, without waiting for the schedule (about 10 minutes; also a button in the admin panel):
 
@@ -69,9 +69,25 @@ docker compose exec -T web pnpm tsx scripts/concierge/pending.ts apply <id> /dev
 Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `.env` and run `./deploy/setup.sh` again:
 with a token present it starts the bot too.
 
+## Letters
+
+Any SMTP account works. Set `SMTP_URL` and `MAIL_FROM` in `.env`; receipts, reminders before a renewal and
+password links then go out by themselves. Set SPF and DKIM for the domain of `MAIL_FROM`, or letters land in spam.
+
+## Subscription
+
+1. Fill `SELLER_NAME`, `SELLER_CODE`, `SELLER_ADDRESS` and `SUPPORT_EMAIL`. They appear in the footer, terms and receipts;
+   nothing is sold without them. Have a lawyer read `/terms`, `/refund` and `/privacy` first: the texts are drafts.
+2. In WayForPay create a merchant for the domain and ask support to turn on regular payments. Put the merchant login in
+   `WFP_ACCOUNT`, the secret key in `WFP_SECRET` and the merchant password in `WFP_PASSWORD`.
+3. Set `PAYWALL=1`, run `./deploy/setup.sh`, buy a month with a real card, stop the renewal, ask for the refund on the
+   subscription page and send it from `/admin/payments`. The stop must say "вимкнено", which means WayForPay confirmed it.
+
+While `PAYWALL=0`, everything is open and free and no price is shown as a condition.
+
 ## Schedules (Kyiv time)
 
-Djinni 05:00 and 14:00, Jooble 05:15 (with `JOOBLE_API_KEY`), digest 09:00, reminders 11:00, weekly coach Monday 10:00.
+Djinni 05:00 and 14:00, Jooble 05:15 (with `JOOBLE_API_KEY`), digest 09:00 (daily for subscribers, Mondays for everyone), reminders 11:00, weekly coach Monday 10:00.
 
 ## Updates, logs, backups
 

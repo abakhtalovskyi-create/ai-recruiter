@@ -4,9 +4,10 @@ import type { Sql } from "./client.js";
 export type AppStatus = "draft" | "submitted" | "viewed" | "screen" | "interview" | "final" | "offer" | "rejected" | "ghosted" | "withdrawn";
 export const OPEN_STATUSES: AppStatus[] = ["submitted", "viewed", "screen", "interview", "final"];
 
-export async function saveDraft(sql: Sql, userId: string, jobId: string, d: Draft): Promise<void> {
-  await sql`insert into drafts (user_id, job_id, draft) values (${userId}, ${jobId}, ${sql.json(d as never)})
-    on conflict (user_id, job_id) do update set draft = excluded.draft, created_at = now()`;
+/** `free`: written on the free allowance. One vacancy counts once, however many times it is rewritten. */
+export async function saveDraft(sql: Sql, userId: string, jobId: string, d: Draft, free = false): Promise<void> {
+  await sql`insert into drafts (user_id, job_id, draft, free) values (${userId}, ${jobId}, ${sql.json(d as never)}, ${free})
+    on conflict (user_id, job_id) do update set draft = excluded.draft, created_at = now(), free = drafts.free or excluded.free`;
 }
 
 export async function loadDraft(sql: Sql, userId: string, jobId: string): Promise<Draft | undefined> {

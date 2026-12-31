@@ -103,7 +103,7 @@ it("nudges about a silent application and takes the status from a button", async
   sent.length = 0;
   const r = await sendReminders(sql, tg, new Date(now.getTime() + 8 * 86_400_000));
   expect(r.sent).toBe(1);
-  expect(sent[0]!.params.text).toMatch(/8 дн\. тому/);
+  expect(sent[0]!.params.text).toMatch(/8 днів тому/);
   await handleUpdate({ ...ctx(), now: () => new Date(now.getTime() + 8 * 86_400_000) }, { update_id: 7, callback_query: { id: "q9", data: `st:interview:${appId}`, message: { message_id: 11, chat: { id: 555 } } } });
   expect((await sql`select status from applications where id = ${appId}`)[0]!.status).toBe("interview");
 });

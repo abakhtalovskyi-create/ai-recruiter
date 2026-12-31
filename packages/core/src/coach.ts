@@ -1,3 +1,5 @@
+import { plural } from "./text.js";
+
 /**
  * Weekly coach (M7): where the funnel leaks and three experiments for next week.
  * Rules, not a model: every suggestion follows from a number the person can see.
@@ -18,9 +20,12 @@ export interface CoachWeek {
 
 const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 
+const sent = (n: number) => `${n} ${plural(n, "подача", "подачі", "подач")}`;
+const back = (n: number) => `${n} ${plural(n, "відповідь", "відповіді", "відповідей")}`;
+
 export function coachWeek(w: WeekNumbers, last?: WeekNumbers): CoachWeek {
-  const lines = [`За тиждень: ${w.applied} подач, ${w.answered} відповідей, ${w.interviews} інтерв’ю${w.offers ? `, ${w.offers} офер` : ""}.`];
-  if (last && last.applied) lines.push(`Тиждень тому: ${last.applied} подач, ${last.answered} відповідей.`);
+  const lines = [`За тиждень: ${sent(w.applied)}, ${back(w.answered)}, ${w.interviews} інтерв’ю${w.offers ? `, ${w.offers} ${plural(w.offers, "офер", "офери", "оферів")}` : ""}.`];
+  if (last && last.applied) lines.push(`Тиждень тому: ${sent(last.applied)}, ${back(last.answered)}.`);
 
   if (w.eligibleWeek < 5) return {
     bottleneck: "no_market", summary: [...lines, "Під твій профіль цього тижня вийшло мало вакансій."].join(" "),
@@ -31,7 +36,7 @@ export function coachWeek(w: WeekNumbers, last?: WeekNumbers): CoachWeek {
     ],
   };
   if (w.applied < 5) return {
-    bottleneck: "few_applications", summary: [...lines, `Найбільше втрачаємо на кількості подач: з ${w.shown} показаних ти обрав ${w.picked}.`].join(" "),
+    bottleneck: "few_applications", summary: [...lines, `Найбільше втрачаємо на кількості подач: показали ${w.shown}, а обрано ${w.picked}.`].join(" "),
     experiments: [
       "Подай на 5 вакансій з добірки за тиждень, по одній на день.",
       "Якщо добірка не та, тисни «Не те» з причиною: так наступна буде точнішою.",
@@ -58,11 +63,11 @@ export function coachWeek(w: WeekNumbers, last?: WeekNumbers): CoachWeek {
     bottleneck: "no_offers", summary: [...lines, "Інтерв’ю є, тепер головне довести до оферу."].join(" "),
     experiments: [
       "Для кожного інтерв’ю підготуй 3 історії за схемою ситуація, дія, результат.",
-      "Після кожного інтерв’ю запиши питання, на яких плавав, і підтягни їх.",
+      "Після кожного інтерв’ю запиши питання, на яких було складно, і підтягни їх.",
       "Попроси фідбек після відмови: одна відповідь дасть більше, ніж десять нових подач.",
     ],
   };
-  return { bottleneck: "on_track", summary: [...lines, "Все йде добре."].join(" "), experiments: ["Порівняй офери за повною вартістю, не лише за ставкою.", "Не зупиняй пошук до підписаного оферу.", "Онови статуси в трекері, щоб я бачив повну картину."] };
+  return { bottleneck: "on_track", summary: [...lines, "Все йде добре."].join(" "), experiments: ["Порівняй офери за повною вартістю, не лише за ставкою.", "Не зупиняй пошук до підписаного оферу.", "Онови статуси в трекері, щоб картина була повною."] };
 }
 
 export function coachMessage(c: CoachWeek): string {

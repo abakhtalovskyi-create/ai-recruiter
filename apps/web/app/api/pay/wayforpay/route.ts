@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { type WfpCallback, applyCallback, callbackAnswer, verifyCallback } from "@air/db";
+import { REFUND_DAYS, type WfpCallback, applyCallback, callbackAnswer, mailAfterPayment, verifyCallback, verifyRuleNote } from "@air/db";
 import { sql } from "@/lib/db";
 import { wfpConfig } from "@/lib/pay";
 
@@ -13,7 +13,11 @@ export async function POST(req: Request) {
   try { body = JSON.parse(raw); } catch {
     try { body = JSON.parse(Object.keys(Object.fromEntries(new URLSearchParams(raw)))[0] ?? ""); } catch { return NextResponse.json({ error: "bad body" }, { status: 400 }); }
   }
-  if (!verifyCallback(cfg, body)) return NextResponse.json({ error: "bad signature" }, { status: 400 });
-  await applyCallback(sql, body);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "bad body" }, { status: 400 });
+  // News about the recurring rule itself: the hourly check reads its real state.
+  if (!verifyCallback(cfg, body)) return verifyRuleNote(cfg, body as unknown as Record<string, unknown>) ? NextResponse.json(callbackAnswer(cfg.secret, body.orderReference)) : NextResponse.json({ error: "bad signature" }, { status: 400 });
+  const applied = await applyCallback(sql, body);
+  // The payment is already recorded; a letter that failed to queue must not make the bank repeat it.
+  try { await mailAfterPayment(sql, applied, process.env.APP_URL ?? "", REFUND_DAYS); } catch (e) { console.error("receipt", body.orderReference, e); }
   return NextResponse.json(callbackAnswer(cfg.secret, body.orderReference));
 }

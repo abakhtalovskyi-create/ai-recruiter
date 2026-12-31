@@ -1,10 +1,10 @@
-import { type DigestItem, type Job, type MatchResult, type Tier, type ReplyLevel, plural, replyLevel, replyLine, skillName, tier, yearsText } from "@air/core";
+import { type DigestItem, type Job, type MatchResult, type Tier, type ReplyLevel, fitLine, plural, replyLevel, replyLine, skillName, tier, yearsText } from "@air/core";
 import { WORKPLACE, salary } from "./ui";
 
 /** A vacancy as one line of the list: everything the row shows, nothing more, because hundreds go to the browser. */
 export interface Row {
   id: string; title: string; company: string; where: string; pay: string | null; level: ReplyLevel; apps: number | null; score: number; tier: Tier;
-  line: string; gaps: string; age: number; decision?: "apply" | "skip" | "save"; sent?: boolean;
+  line: string; /** What is missing, or that nothing is. */ fit: string; age: number; decision?: "apply" | "skip" | "save"; sent?: boolean;
 }
 
 const days = (d?: string) => (d ? Math.max(0, Math.floor((Date.now() - Date.parse(d)) / 86_400_000)) : 99);
@@ -13,7 +13,7 @@ export function toRow({ job, match: m }: Pick<DigestItem, "job" | "match">, deci
   return {
     id: job.id, title: job.title, company: job.company, where: WORKPLACE[job.workplace]!.toLowerCase(), pay: salary(job.salary)?.replace(" на місяць", "") ?? null,
     level: replyLevel(job), apps: job.signals?.applications30d ?? null, score: m.score, tier: tier(job, m), line: replyLine(job),
-    gaps: m.missing.slice(0, 3).map(skillName).join(", "), age: days(job.publishedAt ?? job.firstSeenAt), decision, sent,
+    fit: fitLine(m, skillName), age: days(job.publishedAt ?? job.firstSeenAt), decision, sent,
   };
 }
 

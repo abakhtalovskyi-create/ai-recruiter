@@ -1,4 +1,4 @@
-import { requiredAndNice } from "./profile/skills.js";
+import { jobAsks } from "./profile/asks.js";
 import { skillName } from "./report/person.js";
 import type { Job, ProofProfile } from "./types.js";
 
@@ -17,7 +17,7 @@ export interface InterviewPrep {
 
 /** Interview notes built only from the posting and confirmed facts. No model, nothing invented. */
 export function interviewPrep(p: ProofProfile, job: Job): InterviewPrep {
-  const { required } = requiredAndNice(job.description);
+  const { required } = jobAsks(job);
   const facts = new Map(p.facts.filter((f) => f.confirmed).map((f) => [f.id, f.text]));
   const have = new Map(p.skills.map((s) => [s.key, s]));
   const strong: InterviewPrep["strong"] = [], prepare: string[] = [], gaps: string[] = [];

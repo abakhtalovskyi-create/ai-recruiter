@@ -11,5 +11,5 @@ export default async function Cv({ searchParams }: { searchParams: Promise<{ err
   const user = await requireUser();
   const [has] = await sql`select 1 from facts where user_id = ${user.id} limit 1`;
   const { error } = await searchParams;
-  return <div className="page"><Flash text={error && errorText(error)} bad /><Upload title={has ? "Онови резюме" : "Завантаж резюме"}><p>{has && "Усе, що вже підтверджено або додано власноруч, залишиться. "}PDF, DOCX або TXT, до 8 МБ.</p></Upload></div>;
+  return <div className="page"><Flash text={error && errorText(error)} bad /><Upload title={has ? "Онови резюме" : "Завантаж резюме"}><p>{has && "Усе, що вже підтверджено або додано власноруч, залишиться. "}</p></Upload></div>;
 }

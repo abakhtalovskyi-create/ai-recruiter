@@ -178,5 +178,8 @@ export async function exportUserData(sql: Sql, userId: string): Promise<Record<s
     coach_weeks: await q("coach_weeks"),
     consents: await q("consents"),
     orders: await q("orders"),
+    subscriptions: await q("subscriptions"),
+    refund_requests: await sql`select r.* from refund_requests r join orders o on o.id = r.order_id where o.user_id = ${userId}`,
+    mails: await sql`select kind, subject, created_at, sent_at from mails where user_id = ${userId}`,
   };
 }

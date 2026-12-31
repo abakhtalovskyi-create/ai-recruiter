@@ -1,4 +1,4 @@
-import { type Job, type JobSignals, ghostScore, normalise, requiredAndNice } from "@air/core";
+import { type Job, type JobSignals, ghostScore, normalise, jobAsks } from "@air/core";
 import type { Sql } from "./client.js";
 
 /** Same company + title, whatever board or id it came under. */
@@ -37,7 +37,7 @@ export async function saveJobs(sql: Sql, jobs: Job[], now = new Date()): Promise
       const repost = !known.has(j.id) ? prior.get(key) : undefined;
       if (repost) res.reposts++;
       const g = ghostScore(j, { now, repostCount: repost?.n ?? 0 });
-      const { required, nice } = requiredAndNice(j.description);
+      const { required, nice } = jobAsks(j);
       const signals = (j.signals ?? {}) as JobSignals;
       const row = {
         id: j.id, source: j.source, board: j.board, external_id: j.externalId,

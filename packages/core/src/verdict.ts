@@ -19,9 +19,20 @@ export const GOOD_FIT = 65;
 
 const apps = (n: number) => `${n} ${plural(n, "відгук", "відгуки", "відгуків")} за 30 днів`;
 
+const DAY = 86_400_000;
+/** Days since the recruiter last answered anybody, when the board shows it. */
+export function silentDays(job: Pick<Job, "signals">, now = Date.now()): number | null {
+  const t = Date.parse(job.signals?.lastRespondedAt ?? "");
+  return Number.isNaN(t) ? null : Math.max(0, Math.floor((now - t) / DAY));
+}
+/** They answer few people, but somebody did get an answer within a week: the vacancy is alive. */
+const alive = (job: Pick<Job, "signals">, now?: number) => { const d = silentDays(job, now); return d != null && d <= 7; };
+
 /** One line about the vacancy itself: do they answer, and how many people are ahead of you. */
-export function replyLine(job: Pick<Job, "signals">): string {
-  const level = replyLevel(job), n = job.signals?.applications30d;
+export function replyLine(job: Pick<Job, "signals">, now?: number): string {
+  const level = replyLevel(job), n = job.signals?.applications30d, d = silentDays(job, now);
+  if (level === 1 && alive(job, now)) return `Відповідають рідко, але цього тижня комусь відповіли${n == null ? "" : `, ${apps(n)}`}`;
+  if (level === 0 && d != null) return `Оцінки ще немає, востаннє відповідали ${d === 0 ? "сьогодні" : `${d} ${plural(d, "день", "дні", "днів")} тому`}${n == null ? "" : `, ${apps(n)}`}`;
   if (n == null) return REPLY_TEXT[level];
   if (level === 3 && n < 30) return n ? `Відповідають активно, лише ${apps(n)}` : "Відповідають активно, ще жодного відгуку";
   if (level === 3 && n > CROWD) return `Відповідають активно, але конкуренція велика: ${apps(n)}`;
@@ -32,7 +43,7 @@ export type Tier = "start" | "good" | "maybe";
 export const TIER_TEXT: Record<Tier, { title: string; hint: string }> = {
   start: { title: "Почни з цих", hint: "підходиш, і рекрутер відповідає" },
   good: { title: "Підходиш", hint: "але відповідають рідше або черга довга" },
-  maybe: { title: "Підходить частково", hint: "якщо вистачить часу" },
+  maybe: { title: "Можна спробувати", hint: "збігається частина вимог" },
 };
 
 export function tier(job: Pick<Job, "signals">, m: Pick<MatchResult, "score">): Tier {
@@ -43,13 +54,21 @@ export function tier(job: Pick<Job, "signals">, m: Pick<MatchResult, "score">): 
 export const TIER_ORDER: Tier[] = ["start", "good", "maybe"];
 
 /** The advice on top of a vacancy: what to do and why, in one sentence. */
-export function advice(job: Pick<Job, "signals">, m: Pick<MatchResult, "score" | "eligible">, ghost?: Pick<GhostScore, "band">): string {
+export function advice(job: Pick<Job, "signals">, m: Pick<MatchResult, "score" | "eligible">, ghost?: Pick<GhostScore, "band">, now?: number): string {
   const level = replyLevel(job), fits = m.score >= GOOD_FIT, crowded = (job.signals?.applications30d ?? 0) > CROWD;
   if (!m.eligible) return "Не проходить твої умови";
   if (ghost?.band === "high") return "Схоже, тут нікого не наймають";
   if (fits) return level === 3 ? (crowded ? "Підходиш, але треба виділитися" : "Подавайся, тут відповідають")
-    : level === 1 ? "Підходиш, але тут рідко відповідають" : "Підходиш, варто спробувати";
+    : level === 1 ? (alive(job, now) ? "Підходиш, але відповідають не кожному" : "Підходиш, але тут рідко відповідають") : "Підходиш, варто спробувати";
   return level === 3 ? "Відповідають, але підходиш частково" : "Є кращі варіанти";
+}
+
+/** What is missing, said only as far as we could read the description. */
+export function fitLine(m: Pick<MatchResult, "matched" | "missing" | "read">, name: (k: string) => string): string {
+  if (!m.read) return "Вимоги прочитай в описі, ми не змогли їх виписати";
+  if (m.missing.length) return `Бракує: ${m.missing.slice(0, 3).map(name).join(", ")}`;
+  const n = m.matched.length;
+  return n === 1 ? `Є навичка, яку просять: ${name(m.matched[0]!)}` : `Є всі ${n} ${plural(n, "навичка", "навички", "навичок")}, які ми знайшли в описі`;
 }
 
 /** A short follow-up after silence. Polite, no pressure, nothing about the person beyond the application itself. */

@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { Logo } from "./reply";
+import { type SheetState, Sheet, useSheet } from "./sheet";
 import { Toasts } from "./toast";
 
 export interface NavItem { href: string; text: string; icon: IconName; badge?: number; group?: number; /** Another page that belongs to this item. */ also?: string }
@@ -15,19 +16,18 @@ const useActive = (nav: NavItem[], home: string) => {
 };
 
 /** The frame around the cabinet and the admin panel: menu on the left, a bar at the bottom on a phone, and search everywhere. */
-export function Shell({ nav, tabs, home, label, rail: rail0, find, hint, foot, children }: {
+export function Shell({ nav, tabs, home, label, rail: rail0, find, hint, foot, status, chip, children }: {
   nav: NavItem[]; /** How many of the first items are tabs on a phone. */ tabs: number; home: string; label: string; rail: boolean;
-  find: (q: string) => Promise<Found[]>; /** What the search looks for. */ hint: string; foot: React.ReactNode; children: React.ReactNode;
+  find: (q: string) => Promise<Found[]>; /** What the search looks for. */ hint: string; foot: React.ReactNode; /** What is free and what is paid right now, in the side menu and, shorter, in the phone header. */ status?: React.ReactNode; chip?: React.ReactNode; children: React.ReactNode;
 }) {
-  const active = useActive(nav, home), path = usePathname();
-  const [rail, setRail] = useState(rail0), [more, setMore] = useState(false), [menu, setMenu] = useState(false);
-  useEffect(() => setMore(false), [path]);
+  const active = useActive(nav, home), router = useRouter();
+  const [rail, setRail] = useState(rail0), more = useSheet(), menu = useSheet(), { open, close, on } = menu;
   useEffect(() => {
     // By key position, so it works with a Ukrainian layout as well.
-    const on = (e: KeyboardEvent) => { if (e.code === "KeyK" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setMenu((v) => !v); } };
-    addEventListener("keydown", on);
-    return () => removeEventListener("keydown", on);
-  }, []);
+    const key = (e: KeyboardEvent) => { if (e.code === "KeyK" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (on) close(); else open(); } };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [open, close, on]);
   const item = (l: NavItem) => (
     <Link key={l.href} href={l.href} aria-current={l.href === active ? "page" : undefined} title={rail ? l.text : undefined}>
       <Icon name={l.icon} /><span>{l.text}</span>{l.badge ? <b className="count">{l.badge}</b> : null}
@@ -43,28 +43,31 @@ export function Shell({ nav, tabs, home, label, rail: rail0, find, hint, foot, c
             <Link href={home} className="brand" aria-label={`AI-рекрутер, ${label}`}><Logo /><span>AI-рекрутер</span></Link>
             <button className="btn quiet sm icon" aria-label={rail ? "Розгорнути меню" : "Згорнути меню"} onClick={() => { setRail(!rail); document.cookie = `air_rail=${rail ? 0 : 1};path=/;max-age=31536000;samesite=lax`; }}><Icon name="rail" /></button>
           </div>
-          <button className="finder" onClick={() => setMenu(true)} aria-label="Пошук, Ctrl K"><Icon name="search" /><span>Пошук</span><kbd>Ctrl K</kbd></button>
+          <button className="finder" onClick={menu.open} aria-label="Пошук, Ctrl K"><Icon name="search" /><span>Пошук</span><kbd>Ctrl K</kbd></button>
           <nav aria-label={label}>{groups.map((g) => <div key={g}>{nav.filter((l) => (l.group ?? 0) === g).map(item)}</div>)}</nav>
-          <div className="side-foot">{foot}</div>
+          <div className="side-foot">{status}{foot}</div>
         </aside>
         <header className="phone-top">
-          <Link href={home} className="brand"><Logo />AI-рекрутер</Link>
-          <button className="btn quiet icon" aria-label="Пошук" onClick={() => setMenu(true)}><Icon name="search" /></button>
+          <Link href={home} className="brand"><Logo />AI-рекрутер</Link>{chip}
+          <button className="btn quiet icon" aria-label="Пошук" onClick={menu.open}><Icon name="search" /></button>
         </header>
         <main id="main" className="main" tabIndex={-1}>{children}</main>
         <nav className="bar" aria-label={`${label}, внизу`}>
           {nav.slice(0, tabs).map(item)}
-          <button aria-expanded={more} aria-current={nav.slice(tabs).some((l) => l.href === active) ? "page" : undefined} onClick={() => setMore(!more)}><Icon name="more" /><span>Ще</span></button>
+          <button aria-expanded={more.on} aria-current={nav.slice(tabs).some((l) => l.href === active) ? "page" : undefined} onClick={more.open}><Icon name="more" /><span>Ще</span></button>
         </nav>
-        {more && <div className="sheet-back" onClick={() => setMore(false)}><div className="more" onClick={(e) => e.stopPropagation()}>{nav.slice(tabs).map(item)}{foot}</div></div>}
-        {menu && <Command nav={nav} find={find} hint={hint} close={() => setMenu(false)} />}
+        <Sheet s={more} label="Ще" className="more">
+          {/* Leaves the menu's own step in the history behind before moving on. */}
+          <div onClickCapture={(e) => { const a = (e.target as HTMLElement).closest("a"); if (a && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); more.close(() => router.push(a.getAttribute("href")!)); } }}>{nav.slice(tabs).map(item)}{foot}</div>
+        </Sheet>
+        {menu.on && <Command nav={nav} find={find} hint={hint} s={menu} />}
       </div>
     </Toasts>
   );
 }
 
-function Command({ nav, find, hint, close }: { nav: NavItem[]; find: (q: string) => Promise<Found[]>; hint: string; close: () => void }) {
-  const box = useRef<HTMLDialogElement>(null), router = useRouter();
+function Command({ nav, find, hint, s }: { nav: NavItem[]; find: (q: string) => Promise<Found[]>; hint: string; s: SheetState }) {
+  const box = useRef<HTMLDialogElement>(null), router = useRouter(), { close } = s;
   const [q, setQ] = useState(""), [found, setFound] = useState<Found[]>([]), [at, setAt] = useState(0), [busy, setBusy] = useState(false);
   useEffect(() => { const d = box.current!; if (!d.open) d.showModal(); }, []);
   useEffect(() => {
@@ -74,12 +77,12 @@ function Command({ nav, find, hint, close }: { nav: NavItem[]; find: (q: string)
     return () => { on = false; clearTimeout(t); };
   }, [q, find]);
   const rows = useMemo<Found[]>(() => [
-    ...nav.filter((l) => l.text.toLowerCase().includes(q.trim().toLowerCase())).map((l) => ({ href: l.href, title: l.text, note: "", kind: "Перейти" })), ...found,
+    ...(q.trim() || !matchMedia("(max-width:860px)").matches ? nav : []).filter((l) => l.text.toLowerCase().includes(q.trim().toLowerCase())).map((l) => ({ href: l.href, title: l.text, note: "", kind: "Перейти" })), ...found,
   ], [nav, q, found]);
   useEffect(() => setAt(0), [rows.length, q]);
-  const go = useCallback((r?: Found) => { if (r) { router.push(r.href); close(); } }, [router, close]);
+  const go = useCallback((r?: Found) => { if (r) close(() => router.push(r.href)); }, [router, close]);
   return (
-    <dialog ref={box} className="command" aria-label="Пошук" onClose={close} onClick={(e) => { if (e.target === box.current) close(); }}>
+    <dialog ref={box} className="command" aria-label="Пошук" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === box.current) close(); }}>
       <div>
         <div className="command-in"><Icon name="search" />
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={hint} aria-label="Що шукаємо" role="combobox" aria-expanded="true" aria-controls="found" aria-activedescendant={rows[at] ? `found-${at}` : undefined}
@@ -88,7 +91,7 @@ function Command({ nav, find, hint, close }: { nav: NavItem[]; find: (q: string)
               else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(0, at - 1)); }
               else if (e.key === "Enter") { e.preventDefault(); go(rows[at]); }
             }} />
-          <button className="btn quiet sm icon" aria-label="Закрити" onClick={close}><Icon name="close" /></button>
+          <button className="btn quiet sm icon" aria-label="Закрити" onClick={() => close()}><Icon name="close" /></button>
         </div>
         <div id="found" role="listbox" aria-label="Знайдене">
           {rows.map((r, i) => (
@@ -97,7 +100,7 @@ function Command({ nav, find, hint, close }: { nav: NavItem[]; find: (q: string)
               <span><b>{r.title}</b>{r.note && <small>{r.note}</small>}</span><small>{r.kind}</small>
             </div>
           ))}
-          {!rows.length && <p className="muted">{busy ? "Шукаємо…" : "Нічого не знайшли. Спробуй коротше слово."}</p>}
+          {!rows.length && <p className="muted">{q.trim().length < 2 ? "Почни писати назву посади або компанії." : busy ? "Шукаємо…" : "Нічого не знайшли. Спробуй коротше слово."}</p>}
         </div>
       </div>
     </dialog>

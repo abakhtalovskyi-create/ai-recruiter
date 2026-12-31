@@ -3,10 +3,12 @@
  *   DATABASE_URL=... pnpm --filter @air/worker start
  */
 import { PgBoss } from "pg-boss";
-import { sendAllDigests, sendReminders, sendWeeklyCoach, telegram } from "@air/bot";
-import { cleanAuth, connect, digestRecipients, migrate, requeueStuckCvs, setStatusKey, takeTasks } from "@air/db";
+import { sendAllDigests, sendReminders, sendWeeklyCoach, telegram, todaysRecipients } from "@air/bot";
+import { checkSubscriptions, cleanAuth, cleanMail, connect, mailOn, migrate, requeueStuckCvs, sendWaitingMail, setStatusKey, takeTasks, wfpFromEnv } from "@air/db";
+import { subscriptionNews } from "./billing.js";
 import { extractor, parseWaitingCvs } from "./cv.js";
 import { http } from "./http.js";
+import { smtp } from "./mail.js";
 import { crawlDjinni, crawlDou, crawlJooble, enrichDjinni } from "./tasks.js";
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -46,7 +48,7 @@ await boss.work(Q.crawl, async () => {
 await boss.work(Q.enrich, async () => enrichDjinni(sql, { fetch: http, log }));
 if (token) {
   const tg = telegram(token);
-  await boss.work(Q.digest, async () => sendAllDigests(sql, tg, await digestRecipients(sql), log));
+  await boss.work(Q.digest, async () => sendAllDigests(sql, tg, await todaysRecipients(sql), log));
   await boss.work(Q.remind, async () => sendReminders(sql, tg, new Date(), log));
   await boss.work(Q.coach, async () => sendWeeklyCoach(sql, tg, new Date(), log));
 }
@@ -57,16 +59,23 @@ await boss.work(Q.dou, async () => crawlDou(sql, { fetch: http, log }));
 const extract = await extractor();
 await requeueStuckCvs(sql);
 const KIND = { crawl_djinni: Q.crawl, enrich_djinni: Q.enrich, crawl_jooble: Q.jooble } as const;
+const mail = mailOn() ? smtp() : undefined, wfp = wfpFromEnv();
 let running = true, lastBeat = 0, lastClean = 0;
 const loop = (async () => {
   while (running) {
     try {
       if (Date.now() - lastBeat > 30_000) {
-        await setStatusKey(sql, "worker", { llm: extract?.mode ?? "none", bot: !!token, jooble: !!joobleKey });
+        await setStatusKey(sql, "worker", { llm: extract?.mode ?? "none", bot: !!token, jooble: !!joobleKey, mail: !!mail, pay: !!wfp, renew: !!wfp?.password });
         lastBeat = Date.now();
       }
-      if (Date.now() - lastClean > 3_600_000) { await cleanAuth(sql); lastClean = Date.now(); }
+      if (Date.now() - lastClean > 3_600_000) {
+        lastClean = Date.now();
+        await cleanAuth(sql); await cleanMail(sql);
+        if (wfp?.password) { const r = await checkSubscriptions(sql, wfp, { log }); if (r.stopped.length || r.ended) log("subscriptions", r); }
+        await subscriptionNews(sql, { tg: token ? telegram(token) : undefined, log });
+      }
       for (const kind of await takeTasks(sql)) { log("task", kind); await boss.send(KIND[kind], {}); }
+      if (mail) await sendWaitingMail(sql, mail, log);
       if (extract) await parseWaitingCvs(sql, extract.run, { log, alive: () => running });
     } catch (e) { log("loop", String(e)); }
     await new Promise((r) => setTimeout(r, 3000));

@@ -1,6 +1,7 @@
 import { LEVEL, seniorityFromTitle, yearsAsked } from "../profile/seniority.js";
-import { requiredAndNice } from "../profile/skills.js";
-import { normalise } from "../text.js";
+import { jobAsks } from "../profile/asks.js";
+import { titleFits } from "./fits.js";
+import { plural } from "../text.js";
 import type { Job, ProofProfile } from "../types.js";
 
 export interface MatchResult {
@@ -17,6 +18,8 @@ export interface MatchResult {
   /** Required skills the user claims but has no proof for yet. */
   unproven: string[];
   reasons: string[];
+  /** False when we found no skill we know in the description, so nothing was compared. */
+  read: boolean;
 }
 
 const COUNTRY_WORDS: Record<string, RegExp> = {
@@ -33,39 +36,10 @@ const COUNTRY_WORDS: Record<string, RegExp> = {
 const EUROPE_EXTRA = new Set(["UA", "GB", "CH", "NO", "MD", "GE", "RS", "BA", "ME", "MK", "AL"]);
 const EU = new Set(["DE", "PL", "FR", "ES", "NL", "IT", "PT", "CZ", "RO", "SE", "IE", "AT", "BE", "LT", "LV", "EE"]);
 
-// Role families that share words with others ("Python AQA Engineer" is not a "Python Engineer" job).
-const FAMILIES: [string, RegExp][] = [
-  ["qa", /\b(qa|aqa|sdet|tester|testing|quality assurance)\b/],
-  ["devops", /\b(devops|sre|site reliability|platform engineer)\b/],
-  ["data", /\b(data scientist|data analyst|data engineer|ml engineer|machine learning)\b/],
-  ["design", /\b(designer|ui\/ux|ux|ui)\b/],
-  ["manager", /\b(manager|owner|head of|director|lead generation)\b/],
-];
-const families = (s: string) => new Set(FAMILIES.filter(([, re]) => re.test(s)).map(([f]) => f));
-
-export function titleFits(profile: ProofProfile, job: Job): boolean {
-  const t = normalise(job.title);
-  const jobFam = families(t);
-  const targetFam = new Set(profile.targetRoles.flatMap((r) => [...families(normalise(r))]));
-  for (const f of jobFam) if (!targetFam.has(f)) return false;
-  return profile.targetRoles.some((r) => {
-    const words = normalise(r).split(/\s+/).filter((w) => w.length > 2 && !["senior", "junior", "lead"].includes(w));
-    return words.length > 0 && words.every((w) => t.includes(w));
-  });
-}
-
 /** Countries a location restricts to, or [] when it says nothing we recognise. */
 function restrictedTo(job: Job): string[] {
   const where = job.locations.join(" | ");
   return Object.entries(COUNTRY_WORDS).filter(([, re]) => re.test(where)).map(([c]) => c);
-}
-
-// Reading requirements out of a description is the slow part, and it does not depend on the person.
-const ASKS = new WeakMap<Job, ReturnType<typeof requiredAndNice>>();
-export function jobAsks(job: Job): ReturnType<typeof requiredAndNice> {
-  let a = ASKS.get(job);
-  if (!a) ASKS.set(job, (a = requiredAndNice(job.description)));
-  return a;
 }
 
 /** The kind of a hard blocker, for grouping and for naming the condition that failed. */
@@ -116,10 +90,11 @@ export function match(profile: ProofProfile, job: Job): MatchResult {
   const niceHit = nice.filter((k) => have.has(k));
 
   // Skills: 60 points, proof bonus inside it. Nice-to-haves: 10. Level: 15. Years: 10. Salary known: 5.
-  const reqShare = required.length ? matched.length / required.length : 0.5;
+  // Nothing recognised in the description: role, level and years decide, and the page says so. The start is
+  // fixed so that a right role at the right level counts as a fit, and a proven match still stands above it.
+  const reqShare = required.length ? matched.length / required.length : 0;
   const proofShare = matched.length ? (matched.length - unproven.length) / matched.length : 0;
-  let score = 60 * reqShare * (0.8 + 0.2 * proofShare);
-  score += nice.length ? 10 * (niceHit.length / nice.length) : 5;
+  let score = required.length ? 60 * reqShare * (0.8 + 0.2 * proofShare) + (nice.length ? 10 * (niceHit.length / nice.length) : 5) : 50;
   if (jobLevel && profile.seniority) score += Math.abs(LEVEL[jobLevel] - LEVEL[profile.seniority]) < 1 ? 15 : 7;
   else score += 10;
   score -= enPenalty;
@@ -131,7 +106,7 @@ export function match(profile: ProofProfile, job: Job): MatchResult {
 
   if (required.length) reasons.push(`Є ${matched.length} з ${required.length} потрібних навичок`);
   if (unproven.length) reasons.push(`Без доказів: ${unproven.join(", ")}`);
-  if (asked !== undefined) reasons.push(`Просять від ${asked} років досвіду`);
+  if (asked !== undefined) reasons.push(`Просять від ${asked} ${plural(asked, "року", "років", "років")} досвіду`);
 
   return {
     jobId: job.id,
@@ -142,5 +117,6 @@ export function match(profile: ProofProfile, job: Job): MatchResult {
     missing,
     unproven,
     reasons,
+    read: required.length > 0,
   };
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { resetValid } from "@air/db";
 import { Submit } from "@/components/client";
+import { Password } from "@/components/gate";
 import { Backdrop } from "@/components/landing";
 import { Notice } from "@/components/notice";
 import { sql } from "@/lib/db";
@@ -21,12 +22,10 @@ export default async function Reset({ searchParams }: { searchParams: Promise<{ 
       {ok ? (
         <form action={resetPassword}>
           <input type="hidden" name="token" value={token} />
-          <label htmlFor="password">Придумай пароль</label>
-          <input id="password" name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" aria-describedby="pw" />
-          <p id="pw" className="hint">Щонайменше 8 символів. На інших пристроях доведеться увійти знову.</p>
+          <Password label="Придумай пароль" fresh />
           <Submit>Зберегти і увійти</Submit>
         </form>
-      ) : <p><Link href="/login">До входу</Link></p>}
+      ) : <p><Link className="btn" href="/forgot">Замовити нове посилання</Link></p>}
     </section><aside><Backdrop spots={spots} /><p>Майже все. Новий пароль, і ти в кабінеті</p></aside></main>
   );
 }

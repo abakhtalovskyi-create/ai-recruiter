@@ -1,5 +1,5 @@
 import { LEVEL, seniorityFromTitle, yearsAsked } from "../profile/seniority.js";
-import { titleFits } from "../score/match.js";
+import { titleFits } from "../score/fits.js";
 import type { Job, ProofProfile, Seniority } from "../types.js";
 
 export interface LevelView {

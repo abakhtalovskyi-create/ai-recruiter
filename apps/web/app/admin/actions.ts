@@ -2,11 +2,12 @@
 import { redirect } from "next/navigation";
 import { CvExtraction } from "@air/core";
 import {
-  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, listUsers, logAdmin, requestTask, retryCv, saveQuery, setBlocked,
+  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, letters, listUsers, logAdmin, mailOn, payRefund, queueMail, requestTask, retryCv, saveQuery, seller, setBlocked, stopForDeletion,
 } from "@air/db";
 import type { Found } from "@/components/shell";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { wfpConfig } from "@/lib/pay";
 import { removeCvs } from "@/lib/storage";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "");
@@ -39,6 +40,18 @@ export async function gift(form: FormData): Promise<void> {
   redirect(`${path}?done=gift`);
 }
 
+/** Sends the money back through the bank and tells the person. */
+export async function refund(form: FormData): Promise<void> {
+  const admin = await requireAdmin(), cfg = wfpConfig();
+  if (!cfg) redirect("/admin/payments?error=WayForPay");
+  const r = await payRefund(sql, cfg, Math.trunc(Number(str(form, "request"))));
+  if (!r.ok) redirect(`/admin/payments?error=${encodeURIComponent(r.note ?? "")}`);
+  const u = r.userId ? await getAccount(sql, r.userId) : undefined;
+  if (u && mailOn()) await queueMail(sql, { userId: u.id, to: u.email, kind: "refund", onceKey: `refund:${str(form, "request")}`, ...letters.refund({ amount: r.amount ?? 0, seller: seller() }) });
+  await logAdmin(sql, admin.id, "refund", r.userId ?? undefined);
+  redirect("/admin/payments?done=refund");
+}
+
 export async function block(form: FormData): Promise<void> {
   const { admin, user, path } = await target(form);
   const on = str(form, "on") === "1";
@@ -51,6 +64,8 @@ export async function block(form: FormData): Promise<void> {
 export async function removeUser(form: FormData): Promise<void> {
   const { admin, user, path } = await target(form);
   if (user.isAdmin || str(form, "confirm").trim().toLowerCase() !== user.email.toLowerCase()) redirect(`${path}?error=confirm_email`);
+  // Before the data goes: otherwise the bank would keep charging somebody who no longer has an account.
+  await stopForDeletion(sql, wfpConfig(), user.id);
   await removeCvs(await deleteUserData(sql, user.id));
   await deleteLogin(sql, user.id);
   await logAdmin(sql, admin.id, "delete_user", user.id);

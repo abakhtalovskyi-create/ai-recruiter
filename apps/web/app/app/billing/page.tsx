@@ -1,55 +1,44 @@
 import type { Metadata } from "next";
-import { ON_SALE, PAY_URL, PLANS, type Plan, TRIAL_DAYS, accessUntil, createOrder, hasAccess, listOrders } from "@air/db";
-import { AutoSubmitForm } from "@/components/client";
+import { REFUND_DAYS, listOrders, mailOn, planTitle, refundRequests, refundable, seller } from "@air/db";
+import { AfterBank, PlanCards, RefundButton, Renewal } from "@/components/pay";
+import { Contact, Included } from "@/components/offer";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { wfpConfig } from "@/lib/pay";
-import { ORDER_STATUS, fullDay } from "@/lib/ui";
+import { myAccess, offer, paidUntil, payInfo } from "@/lib/pay";
+import { ORDER_STATUS, day, longDay, uah } from "@/lib/ui";
 
-export const metadata: Metadata = { title: "Оплата" };
+export const metadata: Metadata = { title: "Підписка" };
 
-export default async function Billing({ searchParams }: { searchParams: Promise<{ plan?: string; done?: string; need?: string }> }) {
-  const user = await requireUser();
-  const { plan, done, need } = await searchParams;
-  const cfg = wfpConfig();
-
-  // Step 2: an order for the chosen plan, handed over to WayForPay.
-  if (cfg && plan && ON_SALE.includes(plan as Plan)) {
-    const fields = await createOrder(sql, cfg, user.id, plan as Plan);
-    return (
-      <div className="page slim">
-        <h1>Переходимо до оплати…</h1>
-        <AutoSubmitForm action={PAY_URL}>
-          {Object.entries(fields).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x, i) => <input key={`${k}${i}`} type="hidden" name={k} value={x} />))}
-          <p className="muted">Якщо сторінка не відкрилася сама, натисни кнопку.</p>
-          <button className="btn" type="submit">До оплати</button>
-        </AutoSubmitForm>
-      </div>
-    );
-  }
-
-  const [until, access, orders] = await Promise.all([accessUntil(sql, user.id), hasAccess(sql, user.id), listOrders(sql, { userId: user.id })]);
-  const paid = until && until > new Date();
-  const shown = orders.filter((o) => o.status !== "created");
+export default async function Billing({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
+  const user = await requireUser(), { order } = await searchParams, o = offer();
+  const [a, info, orders, asked] = await Promise.all([myAccess(user.id), payInfo(user.id), listOrders(sql, { userId: user.id }), refundRequests(sql, { userId: user.id })]);
+  const [back] = order ? await sql`select id, status, job_id from orders where id = ${order} and user_id = ${user.id}` : [];
+  const shown = orders.filter((x) => x.status !== "created" && x.status !== "expired"), paid = shown.filter((x) => x.amount && x.paidAt), open = asked.filter((r) => !r.doneAt);
+  const firstId = [...paid].sort((x, y) => +x.paidAt! - +y.paidAt!)[0]?.id, last = paid.find((x) => x.status === "approved");
+  const canReturn = last && !open.some((r) => r.orderId === last.id) ? refundable({ ...last, first: last.id === firstId }) : null;
+  const renewing = a.sub?.status === "active" || a.sub?.status === "stopping", until = paidUntil(a);
+  const title = a.plan === "paid" ? (renewing ? "Підписка" : `Доступ до ${until}`) : a.plan === "beta" ? "Зараз усе відкрито" : a.freeLeft ? "Обери, на скільки" : "Продовжимо?";
   return (
     <div className="page slim">
-      <div className="head"><div><h1>Оплата</h1><p className="muted">Звіт, вакансії і трекер безкоштовні завжди. Тексти відгуків і добірка в Telegram безкоштовні перші {TRIAL_DAYS} днів{process.env.PAYWALL === "1" ? "" : ", а поки триває тестування, для всіх"}.</p></div></div>
-      {need && !access && <p className="notice">Безкоштовний період закінчився. Щоб складати відгуки й отримувати щоденні добірки, продовж доступ нижче.</p>}
-      {done && <p className="notice ok" role="status">{paid ? "Дякуємо, оплату отримано." : "Дякуємо! Щойно банк підтвердить оплату, доступ оновиться. Зазвичай це до хвилини."}</p>}
-      {paid && <p className="notice ok">Доступ відкрито до {fullDay(until)}.</p>}
-      <div className="lines">{ON_SALE.map((k) => [k, PLANS[k]] as const).map(([k, p]) => (
-        <section key={k} className="line"><b style={{ font: "800 38px/1 var(--display)", letterSpacing: "-.03em", flex: "0 0 150px" }}>₴{p.uah}</b><span style={{ flex: 1 }}><b>{p.name}</b><p className="muted">Тексти відгуків під кожну вакансію і добірка в Telegram щоранку. Разова оплата за {p.days} днів, без автоматичних списань.</p></span>
-          {cfg ? <a className="btn sm" href={`/app/billing?plan=${k}`}>Оплатити</a> : <span className="muted small">Оплату ще не підключено</span>}</section>
-      ))}</div>
+      <div className="head"><div><h1>{title}</h1><p className="muted">{a.plan === "beta" ? "Поки триває тестування, відгуки не обмежені й безкоштовні. Коли це зміниться, напишемо заздалегідь." : a.plan === "paid" ? (renewing ? "Дякуємо, що ти з нами." : "Далі нічого не спишеться.")
+        : a.freeLeft ? `Ще ${a.freeLeft} з 3 безкоштовних відгуків попереду, тож можна не поспішати. В обох варіантах усе однакове, відрізняється лише строк.` : "Безкоштовні відгуки використано. В обох варіантах усе однакове, відрізняється лише строк."}</p></div></div>
+      {back && <AfterBank order={back.id as string} status={back.status as string} jobId={back.job_id as string | null} until={until ?? null} mail={mailOn()} />}
+      {open.map((r) => <p key={r.id} className="notice" role="status">{r.reason === "charged_after_stop" ? `Банк списав ${uah(r.amount)} після вимкнення. Повертаємо, робити нічого не треба.` : `Запит на повернення ${uah(r.amount)} прийнято ${day(r.at)}. Надішлемо гроші протягом трьох робочих днів.`}</p>)}
+      {a.sub && (renewing || a.plan === "paid") && <Renewal status={a.sub.status as "active" | "stopping" | "stopped"} next={a.sub.nextChargeAt && longDay(a.sub.nextChargeAt)} until={until ?? null} card={a.sub.card} failed={!!a.sub.failedAt} renews={o.renews} />}
+      {info && !renewing && a.plan !== "beta" && !(a.plan === "paid" && a.sub?.status === "stopped") && <PlanCards info={info} more={a.plan === "paid"} />}
+      {!info && a.plan !== "beta" && <p className="notice">Оплату ще не підключено.</p>}
+
+      <section className="part"><h2>{a.plan === "paid" ? "Що входить" : "Що додає підписка"}</h2><Included bot={o.bot} /><p className="muted" style={{ marginTop: 14 }}>Звіт, усі вакансії, перевірка роботодавця і трекер заявок безкоштовні без строку.</p></section>
+
       {shown.length > 0 && (
-        <section className="part table">
-          <h2>Історія</h2>
-          <table>
-            <thead><tr><th>Дата</th><th>Тариф</th><th>Сума</th><th>Стан</th><th>Доступ до</th></tr></thead>
-            <tbody>{shown.map((o) => <tr key={o.id}><td>{fullDay(o.createdAt)}</td><td>{PLANS[o.plan as keyof typeof PLANS]?.name ?? "Подарований доступ"}</td><td>₴{o.amount}</td><td>{o.amount ? ORDER_STATUS[o.status] : "надано"}</td><td>{o.accessUntil ? fullDay(o.accessUntil) : ""}</td></tr>)}</tbody>
-          </table>
+        <section className="part"><h2>Оплати</h2><div className="lines">{shown.map((x) => (
+          <details key={x.id} className="receipt"><summary><span><b>{longDay(x.paidAt ?? x.createdAt)}</b><span className="muted">{planTitle(x.plan)}</span></span><span className="r"><b>{x.amount ? uah(x.amount) : ""}</b><span className="muted">{x.amount ? ORDER_STATUS[x.status] : "надано"}</span></span></summary>
+            <p className="muted small">Номер {x.id}{x.accessUntil && x.status === "approved" && `. Доступ до ${x.id === last?.id && until ? until : longDay(x.accessUntil)}`}{seller() && `. Продавець: ${seller()!.name}, ${seller()!.code}`}.</p></details>
+        ))}</div>
+          {canReturn && last && <p style={{ marginTop: 16 }}><RefundButton order={last.id} amount={uah(canReturn.amount)} full={canReturn.reason === "first_14_days"} />{canReturn.reason === "first_14_days" && <span className="muted small"> повна сума, до {longDay(new Date(+last.paidAt! + REFUND_DAYS * 86_400_000))}</span>}</p>}
         </section>
       )}
+      <Contact />
     </div>
   );
 }

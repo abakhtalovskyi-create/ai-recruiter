@@ -15,7 +15,7 @@ export default async function Check() {
   const text = await readCvText(user.id);
   return (
     <div className="page">
-      <div className="head"><div><h1>Ось що ми прочитали. Це правда?</h1><p className="muted">Познач правильне. Тільки воно потрапить у твої відгуки. Обери факт, щоб побачити рядок у резюме.</p></div></div>
+      <div className="head tight"><div><h1>Ось що ми прочитали. Це правда?</h1><p className="muted">Познач правильне. Тільки воно потрапить у твої відгуки.<span className="only-big"> Обери факт, щоб побачити рядок у резюме.</span></p></div></div>
       <Facts facts={await factRows(p, text)} text={text} first />
     </div>
   );

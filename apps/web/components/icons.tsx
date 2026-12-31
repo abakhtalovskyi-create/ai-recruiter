@@ -17,6 +17,8 @@ const P = {
   bookmark: <path d="M5.5 3h9v14L10 13.4 5.5 17z" />,
   back: <path d="M12 4.5 6.5 10l5.5 5.5" />,
   exit: <><path d="M11 3.5H4.5v13H11M8.5 10H17M14 7l3 3-3 3" /></>,
+  sort: <path d="M4 6h12M4 10h8M4 14h4" />,
+  next: <path d="M8 4.5 13.5 10 8 15.5" />,
   down: <path d="m5 8 5 5 5-5" />,
   undo: <><path d="M4 8h8a4 4 0 0 1 0 8H7M7 4.5 3.5 8 7 11.5" /></>,
   file: <><path d="M10 13V3.5M6.5 7 10 3.5 13.5 7" /><path d="M3.5 12v4.5h13V12" /></>,

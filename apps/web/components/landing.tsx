@@ -1,36 +1,31 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useCallback, useMemo, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { REPLY_TEXT, type ReplyLevel } from "@air/core/src/verdict";
 import { plural } from "@air/core/src/text";
 import { check } from "@/app/actions";
 import type { Spot } from "@/lib/market";
+import type { Verdict } from "@/lib/check";
 import { Submit } from "./client";
+import { TONE } from "./pictures";
 import { type Dot, Dots, type Mark, type Picture } from "./dots";
 import { ReplyMark } from "./reply";
 
-const TONE: Record<ReplyLevel, Pick<Dot, "fill" | "stroke">> = {
-  3: { fill: "#00754f" }, 2: { fill: "rgba(29,21,34,.62)" }, 1: { fill: "rgba(29,21,34,.2)" }, 0: { stroke: "rgba(29,21,34,.3)" },
-};
 const NAME: Record<ReplyLevel, string> = { 3: "відповідають активно", 2: "відповідають не всім", 1: "відповідають рідко", 0: "ще немає даних" };
 const ORDER: ReplyLevel[] = [3, 2, 1, 0];
+const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
 
 /** The whole market as one block of dots, cut by how readily they answer. */
 export function waffle(spots: Pick<Spot, "id" | "l">[], tall: number, marks = true) {
   const groups = ORDER.map((l) => ({ l, ids: spots.filter((s) => s.l === l).map((s) => s.id) })).filter((g) => g.ids.length);
   return (w: number): Picture => {
     const dots: Dot[] = [], out: Mark[] = [];
-    const mark = (l: ReplyLevel, n: number, x: number, y: number, width?: number) => out.push({ key: String(l), x, y, w: width, node: <><b>{n}</b><span>{NAME[l]}</span></> });
+    const mark = (l: ReplyLevel, n: number, x: number, y: number, width?: number) => out.push({ key: String(l), x, y, w: width, node: <><b>{num(n)}</b><span>{NAME[l]}</span></> });
     if (w < 700) {
-      // On a phone each answer is its own block, one under another.
-      let y = 0;
-      const p = Math.max(9, Math.min(17, Math.sqrt((w * tall) / Math.max(1, spots.length)))), cols = Math.floor(w / p);
-      for (const g of groups) {
-        if (marks) { mark(g.l, g.ids.length, 0, y, w); y += 58; }
-        g.ids.forEach((id, i) => dots.push({ id, x: (i % cols) * p + p / 2, y: y + Math.floor(i / cols) * p + p / 2, r: p * 0.38, ...TONE[g.l] }));
-        y += Math.ceil(g.ids.length / cols) * p + (marks ? 20 : 0);
-      }
-      return { height: y, dots, marks: out };
+      // On a phone it is one low block: the numbers stand under it as text, and the page goes on.
+      const all = groups.flatMap((g) => g.ids.map((id) => ({ id, l: g.l }))), p = Math.max(6.5, Math.min(22, Math.sqrt((w * (marks ? 210 : tall)) / Math.max(1, all.length)))), cols = Math.floor(w / p);
+      all.forEach((d, i) => dots.push({ id: d.id, x: (i % cols) * p + p / 2, y: Math.floor(i / cols) * p + p / 2, ...TONE[d.l], r: p * TONE[d.l].r }));
+      return { height: Math.ceil(all.length / cols) * p, dots, marks: [] };
     }
     const head = marks ? 98 : 0, min = marks ? 132 : 0;
     let rows = 5, p = 0, widths: number[] = [];
@@ -49,7 +44,7 @@ export function waffle(spots: Pick<Spot, "id" | "l">[], tall: number, marks = tr
     let x = 0;
     groups.forEach((g, k) => {
       if (marks) mark(g.l, g.ids.length, x, 0, Math.max(min, widths[k]!));
-      g.ids.forEach((id, i) => dots.push({ id, x: x + Math.floor(i / rows) * p + p / 2, y: head + (rows - 1 - (i % rows)) * p + p / 2, r: p * 0.38, ...TONE[g.l] }));
+      g.ids.forEach((id, i) => dots.push({ id, x: x + Math.floor(i / rows) * p + p / 2, y: head + (rows - 1 - (i % rows)) * p + p / 2, ...TONE[g.l], r: p * TONE[g.l].r }));
       x += widths[k]! + p;
     });
     return { height: head + rows * p, dots, marks: out };
@@ -95,19 +90,23 @@ export function Hero({ spots, fields, start, children }: { spots: Spot[]; fields
         )}
       </div>
       <div className="wrap fields" role="group" aria-label="Показати вакансії за напрямом">
-        <button aria-pressed={field === null} onClick={() => setField(null)}>Усі {spots.length}</button>
+        <button aria-pressed={field === null} onClick={() => setField(null)}>Усі {num(spots.length)}</button>
         {fields.map((f, i) => i < fields.length - 1 && counts[i]! > 4 && <button key={f} aria-pressed={field === i} onClick={() => setField(i)}>{f} {counts[i]}</button>)}
       </div>
-      <div className="wrap"><Dots className="field-dots" draw={draw} scatter={420} minHeight={384} active={id} onHover={hover} onPick={setPicked}
-        label={`${shown.length} відкритих вакансій. Відповідають активно: ${active}. ${ORDER.slice(1).map((l) => `${NAME[l]}: ${shown.filter((x) => x.l === l).length}`).join(". ")}`} /></div>
+      <div className="wrap"><Dots className="field-dots" draw={draw} scatter={260} minHeight={196} active={id} onHover={hover} onPick={setPicked}
+        label={`${shown.length} відкритих вакансій. Відповідають активно: ${active}. ${ORDER.slice(1).map((l) => `${NAME[l]}: ${shown.filter((x) => x.l === l).length}`).join(". ")}`} />
+        <ul className="legend">{ORDER.map((l) => ({ l, n: shown.filter((x) => x.l === l).length })).filter((x) => x.n).map((x) => <li key={x.l}><b>{num(x.n)}</b> {NAME[x.l]}</li>)}</ul>
+        {s && <a className="peek pick-line" href={s.u} target="_blank" rel="noopener noreferrer"><ReplyMark level={s.l} label={false} /><b>{s.t}</b><span>{s.c}</span></a>}</div>
     </section>
   );
 }
 
-export function CheckVacancy({ examples }: { examples: { t: string; c: string; u: string }[] }) {
+export function CheckVacancy({ examples, sample, guest }: { examples: { t: string; c: string; u: string }[]; sample: Verdict | null; guest: boolean }) {
   const [state, action] = useActionState(check, null);
-  const [url, setUrl] = useState("");
-  const v = state?.ok ? state.v : null;
+  const [url, setUrl] = useState(""), answer = useRef<HTMLDivElement>(null);
+  // On a phone the answer opens below the fold, where nobody would look for it.
+  useEffect(() => { if (state && innerWidth <= 860) answer.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [state]);
+  const v = state?.ok ? state.v : state ? null : sample, mine = !!v?.id && (guest ? `/register?job=${encodeURIComponent(v.id)}` : `/app/jobs/${encodeURIComponent(v.id)}`);
   return (
     <div>
       <form action={action}>
@@ -117,13 +116,14 @@ export function CheckVacancy({ examples }: { examples: { t: string; c: string; u
         </div>
       </form>
       <form action={action} className="row small">
-        <span className="muted">Або візьми справжню:</span>
+        <span className="muted">Або візьми з відкритих:</span>
         {examples.map((e) => <button key={e.u} className="link" name="url" value={e.u} onClick={() => setUrl(e.u)}>{e.t}, {e.c}</button>)}
       </form>
-      <div aria-live="polite">
+      <div aria-live="polite" ref={answer}>
         {state && !state.ok && <p className="notice error" style={{ marginTop: 20 }}>{state.error}.</p>}
         {v && (
           <div className="verdict" key={v.url}>
+            {!state && <p className="muted small">Приклад, справжня вакансія з Djinni просто зараз</p>}
             <span className="row"><ReplyMark level={v.level} label={false} /><b>{v.line}</b></span>
             <h3>{v.headline}</h3>
             <p><a href={v.url} target="_blank" rel="noopener noreferrer">{v.title}</a>, {v.company}</p>
@@ -132,6 +132,7 @@ export function CheckVacancy({ examples }: { examples: { t: string; c: string; u
               {v.facts.map((f, i) => <tr key={i}><td>{f.name}</td><td className={f.good === true ? "good" : f.good === false ? "poor" : ""}>{f.text}</td></tr>)}
               {v.skills.length > 0 && <tr><td>Просять</td><td>{v.skills.join(", ")}</td></tr>}
             </tbody></table>
+            {mine ? <div className="row" style={{ marginTop: 18 }}><Link className="btn" href={mine}>Чи підходжу я?</Link><span className="muted small">{guest && "Порівняємо з твоїм резюме, безкоштовно"}</span></div> : guest && <p style={{ marginTop: 18 }}><Link href="/register">Знайти схожі, де я підходжу</Link></p>}
           </div>
         )}
       </div>

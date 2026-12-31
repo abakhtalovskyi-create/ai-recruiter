@@ -1,3 +1,4 @@
+import { plural } from "../text.js";
 import type { Job } from "../types.js";
 
 /**
@@ -39,6 +40,9 @@ const PAY_TRANSPARENCY = [
 
 const EVERGREEN = /\b(talent (pool|community|network)|future opportunit|general application|evergreen|always (be )?hiring|express(ing)? interest|pipeline for future)\b/i;
 
+const daysText = (n: number) => `${n} ${plural(n, "день", "дні", "днів")}`;
+/** Days after which a posting starts to look forgotten, and a recruiter silent. The page that explains our method reads them from here. */
+export const OLD_DAYS = 45, SILENT_DAYS = 21;
 const days = (from: string | undefined, now: Date) =>
   from ? Math.floor((now.getTime() - new Date(from).getTime()) / 86_400_000) : undefined;
 
@@ -47,11 +51,11 @@ export function ghostScore(job: Job, ctx: GhostContext): GhostScore {
   const age = days(job.publishedAt ?? job.firstSeenAt, ctx.now);
 
   if (age !== undefined) {
-    if (age > 90) s.push({ code: "age_90", points: 35, reason: `Опубліковано ${age} днів тому` });
-    else if (age > 45) s.push({ code: "age_45", points: 20, reason: `Опубліковано ${age} днів тому` });
-    else if (age > 30) s.push({ code: "age_30", points: 8, reason: `Опубліковано ${age} днів тому` });
+    if (age > 90) s.push({ code: "age_90", points: 35, reason: `Опубліковано ${daysText(age)} тому` });
+    else if (age > OLD_DAYS) s.push({ code: "age_45", points: 20, reason: `Опубліковано ${daysText(age)} тому` });
+    else if (age > 30) s.push({ code: "age_30", points: 8, reason: `Опубліковано ${daysText(age)} тому` });
   }
-  if ((ctx.repostCount ?? 0) >= 2) s.push({ code: "reposted", points: 25, reason: `Перевиставлялась ${ctx.repostCount} рази` });
+  if ((ctx.repostCount ?? 0) >= 2) s.push({ code: "reposted", points: 25, reason: `Перевиставлялась ${ctx.repostCount} ${plural(ctx.repostCount!, "раз", "рази", "разів")}` });
   else if (ctx.repostCount === 1) s.push({ code: "reposted_once", points: 10, reason: "Перевиставлялась раніше" });
 
   if (EVERGREEN.test(`${job.title}\n${job.description}`))
@@ -66,14 +70,14 @@ export function ghostScore(job: Job, ctx: GhostContext): GhostScore {
   const sig = job.signals;
   const bumped = days(sig?.bumpedAt, ctx.now);
   if (age !== undefined && bumped !== undefined && age - bumped > 30)
-    s.push({ code: "bumped", points: 10, reason: `Висить ${age} днів і її регулярно піднімають` });
+    s.push({ code: "bumped", points: 10, reason: `Відкрита ${daysText(age)}, її часто піднімають. Можливо, наймають повільно` });
   if (sig?.agency) s.push({ code: "agency", points: 5, reason: "Розміщує рекрутингова агенція, роботодавець невідомий" });
   const act = sig?.responseActivity?.toLowerCase();
   if (act === "low" || act === "very low") s.push({ code: "slow_responses", points: 15, reason: "Рекрутер рідко відповідає на відгуки" });
   if (act === "very high") s.push({ code: "fast_responses", points: -10, reason: "Рекрутер відповідає часто і швидко" });
   const silent = days(sig?.lastRespondedAt, ctx.now);
-  if (silent !== undefined && silent > 21) s.push({ code: "silent", points: 15, reason: `Рекрутер не відповідав ${silent} днів` });
-  if (sig?.confirmedHires) s.push({ code: "confirmed_hires", points: -15, reason: "Компанія вже реально наймала через цей сайт" });
+  if (silent !== undefined && silent > SILENT_DAYS) s.push({ code: "silent", points: 15, reason: `Рекрутер не відповідав ${daysText(silent)}` });
+  if (sig?.confirmedHires) s.push({ code: "confirmed_hires", points: -15, reason: "Компанія вже реально наймала через Djinni" });
 
   if ((ctx.boardOpenCount ?? 0) > 400) s.push({ code: "huge_board", points: 5, reason: "Компанія тримає дуже багато відкритих вакансій" });
 

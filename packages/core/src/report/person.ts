@@ -39,7 +39,16 @@ const SKILL_NAMES: Record<string, string> = {
   cicd: "CI/CD", sql: "SQL", aws: "AWS", gcp: "GCP", llm: "LLM", ab_testing: "A/B-тести", rest: "REST API",
   node: "Node.js", nextjs: "Next.js", postgres: "PostgreSQL", reactnative: "React Native", ml: "Machine learning",
   distributed: "Distributed systems", testing: "Автотести", fastapi: "FastAPI", typescript: "TypeScript", javascript: "JavaScript",
-  mysql: "MySQL", bigquery: "BigQuery", graphql: "GraphQL", mongodb: "MongoDB", kubernetes: "Kubernetes", csharp: "C#", cpp: "C++", ios: "iOS",
+  mysql: "MySQL", bigquery: "BigQuery", graphql: "GraphQL", mongodb: "MongoDB", kubernetes: "Kubernetes", csharp: "C#", cpp: "C++", ios: "iOS", php: "PHP", dbt: "dbt", grpc: "gRPC", powerbi: "Power BI", pytorch: "PyTorch", tensorflow: "TensorFlow",
+  testrail: "TestRail", jmeter: "JMeter", devtools: "DevTools", charles: "Charles або Fiddler", test_docs: "Тест-кейси і чек-листи", bug_reports: "Баг-репорти", regression: "Регресійне тестування",
+  api_testing: "Тестування API", mobile_testing: "Тестування мобільних", clickup: "ClickUp", ms_project: "MS Project", bpmn: "BPMN", uml: "UML", user_stories: "User stories", cjm: "CJM", custdev: "Дослідження користувачів",
+  unit_economics: "Юніт-економіка", risk_management: "Керування ризиками", ga4: "Google Analytics", gtm: "Google Tag Manager", google_ads: "Google Ads", meta_ads: "Meta Ads", tiktok_ads: "TikTok Ads", linkedin_ads: "LinkedIn Ads",
+  seo: "SEO", smm: "SMM", ppc: "PPC", email_marketing: "Email-маркетинг", crm_marketing: "Утримання клієнтів", customerio: "Customer.io", copywriting: "Копірайтинг", content: "Контент-маркетинг", affiliate: "Партнерський маркетинг",
+  influencers: "Робота з інфлюенсерами", media_buying: "Закупівля реклами", semrush: "Semrush", appsflyer: "AppsFlyer", landing_pages: "Лендинги", cro: "Оптимізація конверсії", crm: "CRM", hubspot: "HubSpot", sales_navigator: "Sales Navigator",
+  linkedin: "LinkedIn", cold_calls: "Холодні дзвінки", cold_email: "Холодні листи", lead_generation: "Лідогенерація", negotiation: "Переговори", presentations: "Демо продукту", b2b: "B2B", recruiting: "Рекрутинг", sourcing: "Сорсинг",
+  onboarding: "Онбординг", performance_review: "Оцінка ефективності", hr_admin: "Кадрове діловодство", comp_ben: "Компенсації та пільги", employer_brand: "Бренд роботодавця", ats: "ATS", after_effects: "After Effects",
+  premiere: "Premiere Pro", indesign: "InDesign", prototyping: "Прототипи", design_systems: "Дизайн-системи", ux_research: "UX-дослідження", nestjs: "NestJS", html: "HTML", css: "CSS", rabbitmq: "RabbitMQ", networking: "Мережі", numpy: "NumPy",
+  opencv: "OpenCV", langchain: "LangChain", rag: "RAG", one_c: "1C", sap: "SAP", wordpress: "WordPress",
 };
 export const skillName = (k: string): string => SKILL_NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
 const money = (yearly: number) => `$${Math.round(yearly / 12).toLocaleString("en-US")}`;
