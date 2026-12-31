@@ -7,10 +7,9 @@ import { jobHref } from "@/lib/href";
 import type { Row } from "@/lib/rows";
 import { type Dot, Dots, type Mark, type Picture } from "./dots";
 
-const INK = "rgba(29,21,34,.62)";
-/** One law for every picture: the bigger and greener, the readier they answer. A ring is "no data yet". */
-export const TONE: Record<ReplyLevel, { r: number; fill?: string; stroke?: string }> = { 3: { r: 0.42, fill: "#00754f" }, 2: { r: 0.34, fill: "rgba(29,21,34,.78)" }, 1: { r: 0.2, fill: "rgba(29,21,34,.52)" }, 0: { r: 0.3, stroke: "rgba(29,21,34,.5)" } };
-type Look = (id: string) => { r?: number; fill?: string; stroke?: string };
+type Look = (id: string) => Omit<Dot, "id" | "x" | "y" | "r"> & { r?: number };
+/** A vacancy is a window. */
+const lit = (l: ReplyLevel) => ({ light: l, r: 0.3 });
 
 const sized = (t: ReturnType<Look>, p: number) => ({ ...t, r: p * (t.r ?? 0.34) });
 
@@ -51,15 +50,15 @@ export function MyField({ rows }: { rows: Row[] }) {
   const router = useRouter(), [on, setOn] = useState<string | null>(null);
   const line = useMemo(() => [...rows].sort((a, b) => b.level - a.level || TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier)), [rows]);
   const draw = useCallback((w: number): Picture => {
-    const p = Math.max(14, Math.min(24, w / Math.max(1, line.length))), cols = Math.floor(w / p);
-    return { height: Math.ceil(line.length / cols) * p + 4, dots: line.map((r, i) => ({ id: r.id, x: (i % cols) * p + p / 2, y: Math.floor(i / cols) * p + p / 2 + 2, ...sized(TONE[r.level], p) })) };
+    const p = Math.max(30, Math.min(40, w / Math.max(1, line.length))), cols = Math.floor(w / p), q = p * 1.12;
+    return { height: Math.ceil(line.length / cols) * q + 4, dots: line.map((r, i) => ({ id: r.id, x: (i % cols) * p + p / 2, y: Math.floor(i / cols) * q + q / 2 + 2, ...sized(lit(r.level), p) })) };
   }, [line]);
   const cur = rows.find((r) => r.id === on), hover = useCallback((id: string | null) => setOn(id), []);
   const n = (l: ReplyLevel) => rows.filter((r) => r.level === l).length;
   return (
-    <div className="strip">
+    <div className="strip house">
       <Dots draw={draw} scatter={60} minHeight={24} active={on} onHover={hover} onPick={(id) => router.push(jobHref(id))} label={([3, 2, 1, 0] as ReplyLevel[]).filter(n).map((l) => `${REPLY_TEXT[l]}: ${n(l)}`).join(". ")} />
-      <p className="small">{cur ? <><b>{cur.title}</b>, {cur.company}. {cur.line}</> : <>Кожна крапка це вакансія. {n(3) > 0 ? <>Зелені, їх {n(3)}, активно відповідають.</> : "Активних рекрутерів серед них зараз немає."}</>}</p>
+      <p className="small">{cur ? <><b>{cur.title}</b>, {cur.company}. {cur.line}</> : <>Кожне вікно це вакансія. {n(3) > 0 ? <>Світло з людьми горить у {n(3)}: там активно відповідають.</> : "Яскравих вікон серед них зараз немає."}</>}</p>
     </div>
   );
 }
@@ -73,15 +72,15 @@ export function Market({ d, title }: { d: MarketData; title: string }) {
   const fit = d.groups[0]!, n = fit.ids.length + extra.size;
   const draw = useMemo(() => {
     const inside = [...fit.ids, ...extra].sort((a, b) => (d.level[b] ?? 0) - (d.level[a] ?? 0)), groups = [
-      { key: "fit", ids: inside, name: "підходять, хоч частково", look: (id: string) => TONE[d.level[id] ?? 0] },
-      ...d.groups.slice(1).map((g) => ({ key: g.key, ids: g.ids.filter((id) => !extra.has(id)), name: g.name, look: () => ({ fill: INK, r: 0.3 }) })),
+      { key: "fit", ids: inside, name: "підходять, хоч частково", look: (id: string) => lit(d.level[id] ?? 0) },
+      ...d.groups.slice(1).map((g) => ({ key: g.key, ids: g.ids.filter((id) => !extra.has(id)), name: g.name, look: () => ({ light: 1 as const, r: 0.3 }) })),
     ];
-    return blocks(groups, 22, 104, 6, 12);
+    return blocks(groups, 28, 104, 5, 12);
   }, [d, extra, fit.ids]);
   return (
     <section className="scene">
       <h1>{title}</h1>
-      <p className="mine-sub">Зелені крапки активно відповідають, маленькі рідко, порожні ще без даних. Решту розкладено за тим, що заважає. {d.ifs.length > 0 && "Увімкни зміну і подивись, скільки відкриється."}</p>
+      <p className="mine-sub">Яскраві вікна активно відповідають, темні рідко, жалюзі означають, що даних ще немає. Решту розкладено за тим, що заважає. {d.ifs.length > 0 && "Увімкни зміну і подивись, скільки засвітиться."}</p>
       {d.ifs.length > 0 && <div className="ifs" role="group" aria-label="Що буде, якщо змінити">{d.ifs.map((x) => <button key={x.label} aria-pressed={on.includes(x.label)} onClick={() => setOn(on.includes(x.label) ? on.filter((y) => y !== x.label) : [...on, x.label])}>{x.label}: +{x.ids.length}</button>)}</div>}
       <p aria-live="polite" className="vh">Підходять {n} {plural(n, "вакансія", "вакансії", "вакансій")}</p>
       <div style={{ marginTop: 20 }}><Dots draw={draw} scatter={240} minHeight={280} label={d.groups.map((g) => `${g.name}: ${g.ids.length}`).join(". ")} /></div>

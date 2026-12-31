@@ -3,10 +3,9 @@ import Link from "next/link";
 import { resetValid } from "@air/db";
 import { Submit } from "@/components/client";
 import { Password } from "@/components/gate";
-import { Backdrop } from "@/components/landing";
+import { Doorstep } from "@/components/landing";
 import { Notice } from "@/components/notice";
 import { sql } from "@/lib/db";
-import { market } from "@/lib/market";
 import { resetPassword } from "../../actions";
 
 export const metadata: Metadata = { title: "Новий пароль", robots: { index: false }, referrer: "no-referrer" };
@@ -14,7 +13,6 @@ export const metadata: Metadata = { title: "Новий пароль", robots: { 
 export default async function Reset({ searchParams }: { searchParams: Promise<{ token?: string; error?: string }> }) {
   const { token, error } = await searchParams;
   const ok = !!token && (await resetValid(sql, token));
-  const spots = (await market(500)).map(({ id, l }) => ({ id, l }));
   return (
     <main className="gate"><section>
       <h1>Новий пароль</h1>
@@ -26,6 +24,6 @@ export default async function Reset({ searchParams }: { searchParams: Promise<{ 
           <Submit>Зберегти і увійти</Submit>
         </form>
       ) : <p><Link className="btn" href="/forgot">Замовити нове посилання</Link></p>}
-    </section><aside><Backdrop spots={spots} /><p>Майже все. Новий пароль, і ти в кабінеті</p></aside></main>
+    </section><Doorstep note="Майже все. Новий ключ, і ти вдома" /></main>
   );
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { REFUND_DAYS, seller } from "@air/db";
 import { Reach, Requisites, support } from "@/components/offer";
 import { offer } from "@/lib/pay";
+import { Keeper } from "@/components/notices";
 
 export const metadata: Metadata = { title: "Повернення грошей" };
 
@@ -18,6 +19,6 @@ export default function Refund() {
       <h2>Коли прийдуть гроші</h2><p>Надсилаємо протягом трьох робочих днів на ту саму картку, далі строк залежить від банку, зазвичай кілька днів.</p>
       <h2>Щось не працювало або списали двічі</h2><p>Напиши нам{support().any && <>: <Reach /></>}. Зайвий платіж повернемо повністю, за дні без доступу повернемо гроші або продовжимо строк.</p>
       <p className="muted small">{s && <>Продавець: <Requisites s={s} />. </>}Якщо не домовимося, можна звернутися до Держпродспоживслужби. <Link href="/terms">Умови</Link></p>
-    </article></main>
+    </article><Keeper>Не підійшло, то й не підійшло. Гроші повертаємо без образ.</Keeper></main>
   );
 }

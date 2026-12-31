@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { seller } from "@air/db";
+import { Missing } from "@/components/notices";
 import { Founder, Reach, Requisites, support } from "@/components/offer";
 
 export const metadata: Metadata = { title: "Про нас і контакти" };
@@ -17,6 +18,6 @@ export default function About() {
       <ul><li>Не влаштовуємо на роботу і не беремо за це грошей.</li><li>Не подаємося замість тебе: кожен відгук надсилаєш ти.</li><li>Не вигадуємо досвід, якого немає в резюме.</li><li>Не продаємо й не показуємо резюме роботодавцям.</li></ul>
       <h2>Сервіс новий</h2><p>Відгуків клієнтів ще немає, і вигаданих ми не покажемо. Натомість можна перевірити будь-яку вакансію без реєстрації і прочитати, <Link href="/how">як ми рахуємо</Link>.</p>
       {(s || support().any) && <><h2>Контакти</h2>{support().any && <p><Reach /></p>}{s && <p><Requisites s={s} /></p>}</>}
-    </article></main>
+    </article><aside className="keeper"><Missing start="/register" /></aside></main>
   );
 }

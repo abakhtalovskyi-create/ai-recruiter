@@ -28,6 +28,8 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   const look = async (p, name) => {
     step = name;
     await p.locator("h1").first().waitFor().catch(() => {});
+    // After a server action the title is swapped for a moment; it still has to be there.
+    await p.waitForFunction(() => document.title, null, { timeout: 5000 }).catch(() => {});
     check(await p.locator("h1").count() === 1, `${await p.locator("h1").count()} h1 headings`);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(wide <= 0, `scrolls sideways by ${wide}px`);
@@ -49,8 +51,11 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   // Before an account: the market, and one vacancy checked by its link.
   const p = await open(), email = `olena.${stamp}@example.com`;
   await go(p, "/", "01-home");
-  const all = await p.locator(".fields button").first().innerText();
-  await p.locator(".fields button").nth(1).click(); check(all !== await p.locator(".fields button").nth(1).innerText(), "field filter");
+  // The street: walk to a house, a lit window speaks up; knock on the open door; the picture can be stopped.
+  await p.locator(".fields button").nth(3).click(); await p.locator(".fields button").nth(3).and(p.locator("[aria-pressed=true]")).waitFor(); check(await p.locator(".walk").evaluate((e) => e.scrollLeft) > 0, "the street did not move");
+  await p.locator(".bubble a").waitFor(); check(/djinni\.co/.test(await p.locator(".bubble a").getAttribute("href")), "the window has no address");
+  await p.locator(".stop").click(); check(await p.locator(".night.still").count() === 1, "the motion does not stop");
+  await p.locator(".door").nth(2).click(); await p.locator(".heard").getByText("Відчинили").waitFor();
   await p.locator("#check .link, #check button").filter({ hasText: "," }).first().click(); await p.locator("#check").getByText(/за 30 днів|даних/).first().waitFor(); await look(p, "02-checked");
   await go(p, "/app", "03-login-required"); check(p.url().endsWith("/login"), "the cabinet opened without login");
 

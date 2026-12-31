@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { seller } from "@air/db";
 import { Reach, Requisites, support } from "@/components/offer";
 import { EDITION } from "@/lib/ui";
+import { Keeper } from "@/components/notices";
 
 export const metadata: Metadata = { title: "Твої дані" };
 
@@ -20,6 +21,6 @@ export default function Privacy() {
       <p>Anthropic зазвичай зберігає запити до 30 днів, довше у випадках, описаних у <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-api-data" target="_blank" rel="noopener noreferrer">правилах компанії</a>. Оплату проводить WayForPay, даних картки ми не бачимо.</p>
       <h2>Твої права</h2><p>У налаштуваннях можна завантажити все одним файлом і видалити акаунт з усіма даними. Якщо вважаєш, що ми порушуємо твої права, можна звернутися до Уповноваженого Верховної Ради з прав людини.</p>
       <p className="muted small">Редакція від {EDITION}.</p>
-    </article></main>
+    </article><Keeper>Твоє резюме не ходить по сусідах.</Keeper></main>
   );
 }

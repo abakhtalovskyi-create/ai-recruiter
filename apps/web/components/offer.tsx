@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { REFUND_DAYS, type Seller, seller } from "@air/db";
 import { offer } from "@/lib/pay";
+import { Key } from "./scene";
 
 /** What the money buys. The Telegram lines stay out until the bot really works. */
 export function Included({ bot }: { bot: boolean }) {
@@ -38,18 +39,22 @@ export function Founder() {
   const { FOUNDER_NAME: name, FOUNDER_TEXT: text, FOUNDER_PHOTO: photo } = process.env;
   if (!name || !text) return null;
   // eslint-disable-next-line @next/next/no-img-element
-  return <div className="founder">{photo && <img src={photo} alt="" width={72} height={72} />}<div><h3>{name}</h3><p>{text}</p>{support().any && <p>Пиши мені: <Reach /></p>}</div></div>;
+  return <div className="founder pin">{photo && <img src={photo} alt="" width={72} height={72} />}<div><h3>{name}</h3><p>{text}</p>{support().any && <p>Пиши мені: <Reach /></p>}</div></div>;
 }
 
-/** The two prices as we may name them today. */
+/** The prices as we may name them today, each on its own key. */
 export function Prices({ start, cta }: { start: string; cta: string }) {
   const o = offer();
   return (
-    <div className="price-list">
-      <section className="free"><h3>Безкоштовно</h3><p className="sum">0<small>₴</small></p><p>Без картки й без строку.</p>
-        <ul className="points"><li>Звіт про твій ринок</li><li>Усі вакансії з поясненням, де відповідають</li><li>Трекер заявок</li><li>3 відгуки під вакансії на вибір</li>{o.bot && <li>Добірка в Telegram щопонеділка</li>}</ul><Link className="btn big" href={start}>{cta}</Link></section>
-      <section className="paid"><h3>З підпискою</h3><p className="sum">399<small>₴ на місяць</small></p><p>або 899 ₴ за 3 місяці одним платежем</p><Included bot={o.bot} />
-        <p className="terms">{o.open ? <>{o.renews ? "Місячна продовжується сама, за три дні нагадаємо, вимкнути можна одним дотиком. " : "Без автоматичних списань. "}Не підійде, повернемо всю суму протягом {REFUND_DAYS} днів. <Link href="/refund">Як повернути</Link></> : "Поки триває тестування, оплата вимкнена і все відкрито безкоштовно."}</p></section>
-    </div>
+    <>
+      <div className="hooks">
+        <section className="hook free"><Key teeth={1} /><div><h3>Ключ від двору</h3><p className="sum">0<small>₴</small></p><p>Назавжди. Без картки.</p>
+          <ul className="points"><li>Звіт про твій ринок</li><li>Усі вакансії з поясненням, де відповідають</li><li>Трекер заявок</li><li>3 відгуки під вакансії на вибір</li>{o.bot && <li>Добірка в Telegram щопонеділка</li>}</ul></div></section>
+        <section className="hook paid"><Key gold teeth={2} /><div><h3>Ключ на місяць</h3><p className="sum">399<small>₴</small></p><p>{o.renews ? "Продовжується щомісяця, доки не вимкнеш." : "Один платіж."}</p><p className="plus">Усе безкоштовне, а ще:</p><Included bot={o.bot} /></div></section>
+        <section className="hook paid"><Key gold teeth={3} /><div><h3>Ключ на 3 місяці</h3><p className="sum">899<small>₴</small></p><p>Один платіж, виходить 300 ₴ на місяць.</p><p>Те саме, що в місячному, і сам не продовжується.</p></div></section>
+      </div>
+      <div className="hooks-foot"><Link className="btn big" href={start}>{cta}</Link>
+        <p>{o.open ? <>Почни з безкоштовного, оплатити можна в кабінеті будь-коли. {o.renews ? "За три дні до списання нагадаємо, вимкнути можна одним дотиком. " : "Автоматичних списань немає. "}Не підійде, повернемо всю суму протягом {REFUND_DAYS} днів. <Link href="/refund">Як повернути</Link></> : "Поки триває тестування, оплата вимкнена і все відкрито безкоштовно."}</p></div>
+    </>
   );
 }

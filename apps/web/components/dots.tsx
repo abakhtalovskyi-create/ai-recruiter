@@ -1,15 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { type Light, hash, pane } from "./street-art";
 
 /**
- * One picture language for the whole product: every dot is a real thing (a vacancy, a person,
- * an application). Dots travel to their new place when the question changes.
+ * One picture language for the whole product: every mark is a real thing. A vacancy is a window, lit where
+ * they answer; people and applications are dots. Marks travel to their new place when the question changes.
  */
-export interface Dot { id: string; x: number; y: number; r: number; fill?: string; stroke?: string }
+export interface Dot { id: string; x: number; y: number; r: number; fill?: string; stroke?: string; /** Set for a vacancy: how much light there is in its window. */ light?: Light }
 export interface Mark { key: string; x: number; y: number; w?: number; node: React.ReactNode; align?: "start" | "center" | "end" }
 export interface Picture { height: number; dots: Dot[]; marks?: Mark[] }
 
-interface Live { x: number; y: number; r: number; fx: number; fy: number; fr: number; tx: number; ty: number; tr: number; delay: number; fill?: string; stroke?: string; dead?: boolean }
+interface Live { x: number; y: number; r: number; fx: number; fy: number; fr: number; tx: number; ty: number; tr: number; delay: number; fill?: string; stroke?: string; light?: Light; seed: number; dead?: boolean }
 
 /** Room around the picture, so a ring on an edge dot is not cut. */
 const EDGE = 14;
@@ -51,12 +52,13 @@ export function Dots({ draw, label, active, onHover, onPick, scatter = 0, minHei
         d.x = d.fx + (d.tx - d.fx) * e; d.y = d.fy + (d.ty - d.fy) * e; d.r = d.fr + (d.tr - d.fr) * e;
         if (d.dead && t === 1) { live.current.delete(id); continue; }
         if (d.r < 0.2) continue;
+        if (d.light !== undefined) { const u = (d.r * (id === on.current ? 1.25 : 1)) / 7.5; ctx.save(); ctx.translate(d.x - 7.5 * u, d.y - 9.5 * u); ctx.scale(u, u); pane(ctx, { x: 0, y: 0, w: 15, h: 19, l: d.light }, d.seed, "#d9d2c4", true); ctx.restore(); continue; }
         ctx.beginPath(); ctx.arc(d.x, d.y, id === on.current ? d.r * 1.45 : d.r, 0, 7);
         if (d.fill) { ctx.fillStyle = d.fill; ctx.fill(); }
         if (d.stroke) { ctx.strokeStyle = d.stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
       }
       const a = on.current && live.current.get(on.current);
-      if (a) { ctx.beginPath(); ctx.arc(a.x, a.y, a.r * 1.45 + 3.5, 0, 7); ctx.strokeStyle = "#1d1522"; ctx.lineWidth = 2; ctx.stroke(); }
+      if (a && a.light !== undefined) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.strokeRect(a.x - a.r * 1.25 - 4, a.y - a.r * 1.6 - 4, a.r * 2.5 + 8, a.r * 3.2 + 8); } else if (a) { ctx.beginPath(); ctx.arc(a.x, a.y, a.r * 1.45 + 3.5, 0, 7); ctx.strokeStyle = "#fff1d2"; ctx.lineWidth = 2; ctx.stroke(); }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       frame.current = moving ? requestAnimationFrame(render) : 0;
     };
@@ -77,7 +79,7 @@ export function Dots({ draw, label, active, onHover, onPick, scatter = 0, minHei
         const from = was ?? (first && scatter ? { x: rnd(i, 1) * w, y: rnd(i, 2) * (p.height + scatter) - scatter, r: d.r * (0.5 + rnd(i, 3) * 0.7) } : { x: d.x, y: d.y, r: 0 });
         live.current.set(d.id, {
           x: from.x, y: from.y, r: from.r, fx: resized ? d.x : from.x, fy: resized ? d.y : from.y, fr: resized ? d.r : from.r,
-          tx: d.x, ty: d.y, tr: d.r, delay: resized ? 0 : (first && scatter ? 350 : 0) + (d.x / w) * 350, fill: d.fill, stroke: d.stroke,
+          tx: d.x, ty: d.y, tr: d.r, delay: resized ? 0 : (first && scatter ? 350 : 0) + (d.x / w) * 350, fill: d.fill, stroke: d.stroke, light: d.light, seed: was?.seed ?? hash(d.id),
         });
       });
       for (const [id, d] of live.current) if (!seen.has(id)) Object.assign(d, { fx: d.x, fy: d.y, fr: d.r, tx: d.x, ty: d.y, tr: 0, delay: 0, dead: true });

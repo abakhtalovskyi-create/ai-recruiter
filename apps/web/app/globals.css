@@ -1,5 +1,5 @@
 /* Colour has jobs here. Green means one thing only: they answer. Yellow marks the person. Ink does the rest. */
-:root {
+:root { --sign:"Dela Gothic One","Fixel Display",sans-serif; --hand:"Neucha","Fixel Text",cursive;
   --ink:#1d1522; --ink-2:#5d5562; --ink-3:#8d8591;
   --bg:#f5f4f2; --side:#eceae7; --card:#fff; --line:#e4e1dd; --line-2:#cbc6c1;
   --sun:#ffc53d; --sun-2:#ffe29b; --sun-3:#fff3d3;
@@ -90,12 +90,14 @@ legend { font-weight:600; padding:0; margin-bottom:8px; }
 .tag.bad { background:var(--bad-2); color:var(--bad); }
 .tag.accent { background:var(--ink); color:#fff; }
 
-.reply { display:inline-flex; gap:3px; flex:none; vertical-align:middle; }
-.reply i { width:9px; height:9px; border-radius:50%; background:var(--line); }
-.reply.l3 i { background:var(--go); }
-.reply.l2 i:nth-child(-n+2) { background:rgba(29,21,34,.78); }
-.reply.l1 i:first-child { background:rgba(29,21,34,.52); }
-.reply.l0 i { background:none; box-shadow:inset 0 0 0 1.5px var(--low); }
+.reply { display:inline-flex; gap:2px; flex:none; vertical-align:middle; }
+.reply i { width:10px; height:14px; border-radius:1.500px; background:#2b375c; box-shadow:inset 0 0 0 1.500px #16224a; }
+.reply.l3 i, .reply.l2 i:nth-child(-n+2), .reply.l1 i:first-child { background:linear-gradient(90deg,transparent 45%,#16224a 45% 57%,transparent 57%),#ffbf3f; }
+.reply.l0 i { background:repeating-linear-gradient(#fff 0 2px,#aeb6c8 2px 3.500px); box-shadow:inset 0 0 0 1.500px #7c869e; }
+.lost { min-height:100dvh; display:grid; grid-template-columns:auto minmax(0,1fr); gap:clamp(24px,5vw,72px); align-items:center; padding:clamp(28px,8vw,96px) clamp(18px,6vw,96px); background:linear-gradient(#0d1530,#27376b); color:#fff1d2; }
+.lost .pane { width:clamp(180px,24vw,300px); aspect-ratio:3/3.700; display:grid; place-items:end center; background:linear-gradient(135deg,transparent 42%,rgba(160,185,240,.12) 42% 56%,transparent 56%),#0a1022; border:12px solid #d9c9b0; border-bottom-width:20px; border-radius:4px; box-shadow:0 14px 34px rgba(0,0,0,.4); } .lost .pane .cat { width:62%; }
+.lost h1 { font:400 clamp(32px,5vw,60px)/1.05 var(--sign); margin:0 0 14px; } .lost p { font-size:18px; } .lost .muted { color:#c7cde0; } .lost .btn { background:var(--sun); color:var(--ink); } .lost .btn.ghost { background:none; color:#fff1d2; box-shadow:inset 0 0 0 1.500px rgba(255,241,210,.6); }
+@media (max-width:640px) { .lost { grid-template-columns:minmax(0,1fr); align-content:center; } }
 
 .who { display:flex; flex-wrap:wrap; gap:16px 48px; justify-content:space-between; font-size:15px; }
 .who > div { flex:1 1 320px; max-width:60ch; } .who p { margin:0 0 6px; }

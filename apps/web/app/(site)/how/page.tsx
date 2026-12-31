@@ -5,6 +5,7 @@ import { ReplyMark } from "@/components/reply";
 import { sql } from "@/lib/db";
 import { currentJobs } from "@/lib/jobs";
 import { ago, num } from "@/lib/ui";
+import { Keeper } from "@/components/notices";
 
 export const metadata: Metadata = { title: "Як ми рахуємо, чи відповідає рекрутер" };
 const FROM: Record<ReplyLevel, string> = { 3: "High і Very high", 2: "Medium", 1: "Low і Very low", 0: "рівня на сторінці немає" };
@@ -25,6 +26,6 @@ export default async function How() {
       <h2>Чого це не означає</h2><p>Активний рекрутер може не відповісти саме тобі, а там, де відповідають рідко, можуть відповісти. Число відгуків це всі за 30 днів, частину вже могли розглянути. Як саме Djinni рахує свій рівень, він публічно не пояснює, тому відсотків ми не вигадуємо.</p>
       <h2>Чи можна купити місце вище</h2><p>Ні. Роботодавці нам не платять, порядок у списку залежить лише від твого збігу, відповідей і черги.</p>
       {support().any && <><h2>Знайшли помилку?</h2><p>Напиши: <Reach />. Роботодавцям відповідаємо теж.</p></>}
-    </article></main>
+    </article><Keeper>Вікна рахуємо щодня. Кіт перевіряє.</Keeper></main>
   );
 }

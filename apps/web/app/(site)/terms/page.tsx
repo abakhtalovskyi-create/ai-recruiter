@@ -4,6 +4,7 @@ import { REFUND_DAYS, seller } from "@air/db";
 import { Reach, Requisites, support } from "@/components/offer";
 import { offer } from "@/lib/pay";
 import { EDITION } from "@/lib/ui";
+import { Keeper } from "@/components/notices";
 
 export const metadata: Metadata = { title: "Умови" };
 
@@ -34,6 +35,6 @@ export default function Terms() {
       <h2>13. Якщо щось не так</h2><p>Напиши нам{support().any && <>: <Reach /></>}. Відповімо й спробуємо розв’язати. Права споживача за законом України ці умови не обмежують.</p>
       <h2>14. Зміни</h2><p>Про нові умови й ціни повідомимо заздалегідь. Для вже оплаченого строку діють умови на день оплати.</p>
       <p className="muted small">Редакція від {EDITION}.</p>
-    </article></main>
+    </article><Keeper>Дрібного шрифту тут немає. Кіт перевірив і заснув.</Keeper></main>
   );
 }

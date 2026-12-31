@@ -11,7 +11,7 @@ const STAGE: [string, string, string][] = [["registered", "лише зареєс
 /** Every dot is a person, standing where they stopped. */
 export function Path({ people }: { people: Who[] }) {
   const router = useRouter(), [on, setOn] = useState<string | null>(null);
-  const draw = useMemo(() => blocks(STAGE.map(([k, name]) => ({ key: k, name, ids: people.filter((p) => p.stage === k).map((p) => p.id), look: () => (k === "interview" ? { fill: "#00754f", r: 0.36 } : k === "registered" ? { stroke: "rgba(29,21,34,.5)", r: 0.34 } : { fill: "rgba(29,21,34,.72)", r: 0.36 }) })), Math.min(26, Math.max(10, 260 / Math.sqrt(Math.max(1, people.length)))), 130, 4), [people]);
+  const draw = useMemo(() => blocks(STAGE.map(([k, name]) => ({ key: k, name, ids: people.filter((p) => p.stage === k).map((p) => p.id), look: () => (k === "interview" ? { fill: "#ffc53d", r: 0.36 } : k === "registered" ? { stroke: "rgba(255,241,210,.75)", r: 0.34 } : { fill: "#9fb0de", r: 0.36 }) })), Math.min(26, Math.max(10, 260 / Math.sqrt(Math.max(1, people.length)))), 130, 4), [people]);
   const cur = people.find((p) => p.id === on) ?? people[0], hover = useCallback((id: string | null) => { if (id) setOn(id); }, []);
   return (
     <>
