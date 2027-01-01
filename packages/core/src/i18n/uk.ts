@@ -113,7 +113,7 @@ export const uk: Record<string, string> = {
   "you meet part of the requirements": "збігається частина вимог",
   "Doesn’t meet your conditions": "Не проходить твої умови",
   "It looks like nobody is being hired here": "Схоже, тут нікого не наймають",
-  "You fit, and it has just opened: apply now": "Підходиш, і вона щойно відкрилась: подавайся зараз",
+  "You fit, and it opened recently: apply now": "Підходиш, і вона відкрилась недавно: подавайся зараз",
   "You fit, but it has been open for too long": "Підходиш, але вона відкрита надто довго",
   "You fit, worth a try": "Підходиш, варто спробувати",
   "Just opened, but you fit only partly": "Щойно відкрита, але підходиш частково",

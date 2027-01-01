@@ -44,7 +44,8 @@ export async function saveJobs(sql: Sql, jobs: Job[], now = new Date()): Promise
         company: j.company, title: j.title, url: j.url, apply_url: j.applyUrl ?? null,
         locations: j.locations, workplace: j.workplace, department: j.department ?? null,
         employment_type: j.employmentType ?? null,
-        salary_min: j.salary?.min ?? null, salary_max: j.salary?.max ?? null, salary_currency: j.salary?.currency ?? null,
+        // "$17,888 – $268,000" is a slip of the keyboard, not a range.
+        salary_min: j.source !== "djinni" && (j.salary?.max ?? 0) > 6 * (j.salary?.min ?? 0) ? null : j.salary?.min ?? null, salary_max: j.salary?.max ?? null, salary_currency: j.salary?.currency ?? null,
         description: j.description, required_skills: required, nice_skills: nice,
         published_at: ts(j.publishedAt), updated_at: ts(j.updatedAt),
         ghost_score: g.score, ghost_signals: sql.json(g.signals as never),

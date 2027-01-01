@@ -46,5 +46,5 @@ it("lights a window by its age where the board does not show replies", () => {
   expect(replyLine(en, at("2026-12-28T12:00:00Z"), now)).toBe("Opened 4 days ago");
   expect(replyLine(en, at("2026-09-01T12:00:00Z"), now)).toBe("Open for 122 days, probably forgotten");
   expect(replyLevel(at("2026-12-31T12:00:00Z", "Talent community"), now)).toBe(1);
-  expect(advice(en, at("2026-12-28T12:00:00Z"), { score: 90, eligible: true }, undefined, now)).toBe("You fit, and it has just opened: apply now");
+  expect(advice(en, at("2026-12-28T12:00:00Z"), { score: 90, eligible: true }, undefined, now)).toBe("You fit, and it opened recently: apply now");
 });

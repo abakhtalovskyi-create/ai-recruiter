@@ -97,7 +97,7 @@ export function advice(t: T, job: Seen, m: Pick<MatchResult, "score" | "eligible
   if (!m.eligible) return t("Doesn’t meet your conditions");
   if (ghost?.band === "high") return t("It looks like nobody is being hired here");
   if (lightBy(job) === "fresh") {
-    if (fits) return level === 3 ? t("You fit, and it has just opened: apply now") : level === 1 ? t("You fit, but it has been open for too long") : t("You fit, worth a try");
+    if (fits) return level === 3 ? t("You fit, and it opened recently: apply now") : level === 1 ? t("You fit, but it has been open for too long") : t("You fit, worth a try");
     return level === 3 ? t("Just opened, but you fit only partly") : t("There are better ones");
   }
   if (fits) return level === 3 ? (crowded ? t("You fit, but you’ll have to stand out") : t("Apply, they answer here"))

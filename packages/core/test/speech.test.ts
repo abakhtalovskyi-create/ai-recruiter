@@ -40,6 +40,6 @@ describe("where the office is", () => {
 });
 
 it("leaves out work that is not done at a computer", () => {
-  expect(["Agente Stone - Consultor(a) Comercial Externo", "Account Executive im Außendienst", "Field Sales Representative"].map(isDigital)).toEqual([false, false, false]);
-  expect(["Field Sales Engineer", "Product Manager, New Driver Experience", "Engenheira de Dados", "Mitarbeiter im Kundenservice"].map(isDigital)).toEqual([true, true, true, true]);
+  expect(["Agente Stone - Consultor(a) Comercial Externo", "Account Executive im Außendienst", "Field Sales Representative", "Senior Avionics Engineer II", "Supplier Quality Engineer", "Avionics Test Engineer I", "Mechanical Designer"].map(isDigital)).toEqual(Array(7).fill(false));
+  expect(["Field Sales Engineer", "Product Manager, New Driver Experience", "Engenheira de Dados", "Mitarbeiter im Kundenservice", "Avionics Software Engineer", "Sr. Production Engineer"].map(isDigital)).toEqual(Array(6).fill(true));
 });
