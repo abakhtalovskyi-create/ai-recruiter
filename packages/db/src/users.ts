@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { type Locale, isLocale } from "@air/core";
 import type { Sql } from "./client.js";
 
 const scrypt = promisify(_scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -71,16 +72,16 @@ export async function register(sql: Sql, emailRaw: string, password: string, o: 
   return { ok: true, user: { id, email, version: 1 } };
 }
 
-export interface Account { id: string; email: string; isAdmin: boolean }
+export interface Account { id: string; email: string; isAdmin: boolean; locale: Locale | null; tz: string | null; country: string | null }
 
 /** The account behind a session cookie; undefined when deleted, blocked or signed out everywhere. */
 export async function sessionAccount(sql: Sql, id: string, version: number): Promise<Account | undefined> {
-  const [u] = await sql<{ id: string; email: string; is_admin: boolean; stale: boolean }[]>`
-    select id, email, is_admin, (last_seen_at is null or last_seen_at < now() - interval '10 minutes') as stale
+  const [u] = await sql<{ id: string; email: string; is_admin: boolean; locale: string | null; tz: string | null; country: string | null; stale: boolean }[]>`
+    select id, email, is_admin, locale, tz, country, (last_seen_at is null or last_seen_at < now() - interval '10 minutes') as stale
     from auth.users where id = ${id} and session_version = ${version} and blocked_at is null`;
   if (!u) return undefined;
   if (u.stale) await sql`update auth.users set last_seen_at = now() where id = ${id}`;
-  return { id: u.id, email: u.email, isAdmin: u.is_admin };
+  return { id: u.id, email: u.email, isAdmin: u.is_admin, locale: isLocale(u.locale) ? u.locale : null, tz: u.tz, country: u.country };
 }
 
 /** Sets a new password and signs out every other session. Returns the new session version. */

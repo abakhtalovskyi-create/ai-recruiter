@@ -1,7 +1,7 @@
 import "server-only";
-import { type ProofProfile, doubt, quickRead } from "@air/core";
+import { COUNTRIES, CURRENCIES, type ProofProfile, type T, countryName, currencyOf, doubt, quickRead } from "@air/core";
 import type { FactRow } from "@/components/cv";
-import type { PrefValues } from "@/components/prefs";
+import type { PrefLists, PrefValues } from "@/components/prefs";
 import { sql } from "./db";
 
 export interface LastCv { status: string; text: string; at: Date }
@@ -20,11 +20,22 @@ export async function factRows(p: ProofProfile, text: string): Promise<FactRow[]
   return p.facts.map((f) => ({ id: f.id, kind: f.kind, text: f.text, confirmed: f.confirmed, quote: quotes.get(f.id) ?? null, own: f.evidence.some((e) => e.type === "user_answer"), doubt: text ? doubt(f, text) : null }));
 }
 
-/** The form as the person left it, or a first guess from the CV text. */
-export function prefValues(p: ProofProfile, text = ""): PrefValues {
-  const set = p.targetRoles.length > 0, q = set ? null : quickRead(text);
+/** People of these countries name their pay by the year. */
+const YEARLY = new Set(["US", "GB", "CA", "AU", "NZ", "IE", "IN", "SG", "JP", "DE", "FR", "NL", "BE", "AT", "CH", "DK"]);
+
+/** The form as the person left it, or a first guess from the CV text and from where they live. */
+export function prefValues(p: ProofProfile, text: string, country: string | null): PrefValues {
+  const set = p.targetRoles.length > 0, q = set ? null : quickRead(text), yearly = YEARLY.has(country ?? "");
   return {
     roles: set ? p.targetRoles : q!.roles, seniority: p.seniority ?? q?.seniority ?? "", english: p.englishLevel ?? q?.english ?? "", city: p.locations.join(", "),
-    salary: p.salaryFloor ? Math.round(p.salaryFloor.amount / 12) : null, workplaces: p.workplaces.length ? p.workplaces : ["remote", "hybrid"], auth: p.workAuthorization.length ? p.workAuthorization : ["UA"],
+    salary: p.salaryFloor ? Math.round(p.salaryFloor.amount / (yearly ? 1 : 12)) : null, currency: p.salaryFloor?.currency ?? currencyOf(country ?? undefined), yearly,
+    workplaces: p.workplaces.length ? p.workplaces : ["remote", "hybrid"], auth: p.workAuthorization.length ? p.workAuthorization : country ? [country] : [],
   };
 }
+
+/** Every country in the reader's language, in their alphabet's order. */
+export function countryList(t: T): [string, string][] {
+  const by = new Intl.Collator(t.tag);
+  return COUNTRIES.map((c): [string, string] => [c, countryName(c, t.tag)]).sort((a, b) => by.compare(a[1], b[1]));
+}
+export const prefLists = (t: T): PrefLists => ({ countries: countryList(t), currencies: [...CURRENCIES] });

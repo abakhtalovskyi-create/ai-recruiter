@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Job, type ProofProfile, digestCard, digestIntro, pickDigest } from "../src/index.js";
+import { type Job, type ProofProfile, digestCard, digestIntro, pickDigest, translator } from "../src/index.js";
 
 const now = new Date("2026-12-25T07:00:00Z");
 const p: ProofProfile = {
@@ -14,6 +14,8 @@ const job = (id: string, over: Partial<Job> = {}): Job => ({
   description: "We need Python, Django and PostgreSQL. Middle level, 3+ years.",
   publishedAt: "2026-12-24T10:00:00Z", firstSeenAt: "2026-12-24T10:00:00Z", ...over,
 });
+
+const t = translator("uk");
 
 describe("daily digest", () => {
   it("skips shown, stale, ineligible and likely-ghost jobs", () => {
@@ -35,12 +37,12 @@ describe("daily digest", () => {
 
   it("formats a safe Telegram card", () => {
     const [x] = pickDigest(p, [job("9", { company: "<b>Evil</b> & Co", signals: { applications30d: 40, responseActivity: "High" } })], { now, shown: new Set() });
-    const card = digestCard(x!);
+    const card = digestCard(t, x!);
     expect(card).toContain("&lt;b&gt;Evil&lt;/b&gt; &amp; Co");
     expect(card).toContain("рекрутер відповідає активно");
     expect(card).toContain('href="https://djinni.co/jobs/9/"');
-    expect(digestIntro(0)).toMatch(/немає/);
-    expect(digestIntro(3)).toMatch(/3 вакансії/);
+    expect(digestIntro(t, 0)).toMatch(/немає/);
+    expect(digestIntro(t, 3)).toMatch(/3 вакансії/);
   });
 });
 

@@ -45,6 +45,8 @@ describe("requirements outside development", () => {
   it("does not take a company's talk about itself for a requirement", () => {
     const text = "Python, Django, PostgreSQL, Jira. We offer: performance review twice a year, friendly recruitment, onboarding.";
     expect(jobAsks(job("Python Developer", text))).toEqual({ required: ["django", "postgres", "python"], nice: ["jira"] });
+    // A company that writes its own name does not ask for its product, and a sales job does not ask for security skills.
+    expect(jobAsks({ ...job("Account Executive", "GitLab cares about speed, security, and trust. Salesforce, Excel"), company: "GitLab" }).required).toEqual(["excel", "salesforce"]);
     expect(jobAsks(job("HR Manager", "Recruitment, onboarding, Jira")).required).toEqual(["jira", "onboarding", "recruiting"]);
   });
   it("keeps Ukrainian nice-to-haves apart", () => {

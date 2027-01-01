@@ -29,7 +29,7 @@ beforeAll(async () => {
   const u = new URL(ADMIN); u.pathname = `/${name}`;
   sql = postgres(u.toString(), { max: 2, onnotice: () => {} });
   await migrate(sql, { authStub: true });
-  await sql`insert into auth.users (id) values (${uid})`;
+  await sql`insert into auth.users (id, locale, tz) values (${uid}, 'uk', 'Europe/Kyiv')`;
   await ensureProfile(sql, uid);
   const x = JSON.parse(readFileSync(new URL("../../../scripts/concierge/sample/extraction.json", import.meta.url), "utf8")) as CvExtraction;
   await saveProfile(sql, toProfile(uid, x, { workAuthorization: ["UA"], workplaces: ["remote", "hybrid"] }));
@@ -106,6 +106,20 @@ it("nudges about a silent application and takes the status from a button", async
   expect(sent[0]!.params.text).toMatch(/8 днів тому/);
   await handleUpdate({ ...ctx(), now: () => new Date(now.getTime() + 8 * 86_400_000) }, { update_id: 7, callback_query: { id: "q9", data: `st:interview:${appId}`, message: { message_id: 11, chat: { id: 555 } } } });
   expect((await sql`select status from applications where id = ${appId}`)[0]!.status).toBe("interview");
+});
+
+it("writes to each person at nine in the morning where they live, in their language", async () => {
+  const { recipientsNow } = await import("../src/digest.js");
+  const at = (h: string) => recipientsNow(sql, new Date(`2026-12-28T${h}:00:00Z`));
+  expect(await at("07")).toMatchObject([{ userId: uid, locale: "uk" }]); // nine in Kyiv
+  expect(await at("14")).toEqual([]);
+  await sql`update auth.users set tz = 'America/New_York', locale = null where id = ${uid}`;
+  expect(await at("07")).toEqual([]);
+  expect(await at("14")).toMatchObject([{ userId: uid, locale: "en" }]);
+  sent.length = 0;
+  await handleUpdate(ctx(), { update_id: 8, message: { message_id: 5, chat: { id: 555, type: "private" }, text: "/help" } });
+  expect(sent[0]!.params.text).toMatch(/^I send you new jobs/);
+  await sql`update auth.users set tz = 'Europe/Kyiv', locale = 'uk' where id = ${uid}`;
 });
 
 it("sends a weekly coach message and stores the week", async () => {

@@ -1,5 +1,6 @@
 import { LEVEL, seniorityFromTitle, yearsAsked } from "../profile/seniority.js";
 import { titleFits } from "../score/fits.js";
+import type { T } from "../i18n/t.js";
 import type { Job, ProofProfile, Seniority } from "../types.js";
 
 export interface LevelView {
@@ -41,25 +42,25 @@ export function levelView(p: ProofProfile, jobs: Job[], now: Date, windowDays = 
   return { level: p.seniority, years: p.yearsExperience, byLevel, stretch };
 }
 
-const UA: Record<string, string> = { junior: "junior", mid: "middle", senior: "senior", lead: "lead" };
+const NAME: Record<string, string> = { junior: "junior", mid: "middle", senior: "senior", lead: "lead" };
 
-export function levelSection(v: LevelView): string[] {
+export function levelSection(t: T, v: LevelView): string[] {
   if (!v.byLevel.length) return [];
-  const L = ["## Твій рівень на ринку", ""];
-  const parts = v.byLevel.map((x) => `${UA[x.level]}: ${x.jobs}${x.medianYears != null ? ` (зазвичай просять ${x.medianYears}+ р.)` : ""}`);
-  L.push(`- Вакансії твоїх ролей за рівнем: ${parts.join("; ")}.`);
-  if (v.level && v.years != null) L.push(`- У резюме ти читаєшся як ${UA[v.level] ?? v.level}, ${v.years} р. досвіду.`);
+  const L = [t("## Your level on the market"), ""];
+  const parts = v.byLevel.map((x) => `${NAME[x.level]}: ${x.jobs}${x.medianYears != null ? t(" (they usually ask for {medianYears}+ years)", { medianYears: x.medianYears }) : ""}`);
+  L.push(t("- Jobs for your roles by level: {parts}.", { parts: parts.join("; ") }));
+  if (v.level && v.years != null) L.push(t("- Your CV reads as {level}, {years} years of experience.", { level: NAME[v.level] ?? v.level, years: v.years }));
   if (v.stretch) {
-    L.push(`- За роками ти вже проходиш на ${UA[v.stretch.level]}: там ${v.stretch.jobs} вакансій, а просять зазвичай ${v.stretch.medianYears}+ р. ` +
-      "Щоб тебе сприймали на цьому рівні, додай у резюме докази самостійності: які рішення були твоїми, кому допомагаєш рости, що вплинуло на продукт.");
+    L.push(t("- By years you already qualify for {level}: there are {jobs} jobs, and they usually ask for {medianYears}+ years. ", { level: NAME[v.stretch.level]!, jobs: v.stretch.jobs, medianYears: v.stretch.medianYears }) +
+      t("To be seen at that level, show independence in your CV: which decisions were yours, who you help grow, what changed the product."));
   }
   const own = v.byLevel.find((x) => x.level === v.level);
   const up = v.byLevel.find((x) => v.level && LEVEL[x.level] > LEVEL[v.level]);
   if (!v.stretch && own && up && up.jobs >= 2 * own.jobs && up.medianYears != null && v.years != null) {
     const gap = Math.max(0, Math.round((up.medianYears - v.years) * 10) / 10);
-    L.push(`- Найбільше вакансій для ${UA[up.level]} (${up.jobs} проти ${own.jobs} для ${UA[own.level]}). ` +
-      (gap > 0 ? `До типової вимоги бракує близько ${gap} р. ` : "") +
-      "Тому важливо, щоб у резюме було видно самостійні рішення і результат у цифрах: так тебе швидше почнуть розглядати на цьому рівні.");
+    L.push(t("- Most jobs are for {level} ({jobs} against {jobs2} for {level2}). ", { level: NAME[up.level]!, jobs: up.jobs, jobs2: own.jobs, level2: NAME[own.level]! }) +
+      (gap > 0 ? t("You are about {gap} years short of the usual requirement. ", { gap }) : "") +
+      t("So it matters that your CV shows decisions of your own and results in numbers: that gets you considered at this level sooner."));
   }
   L.push("");
   return L;

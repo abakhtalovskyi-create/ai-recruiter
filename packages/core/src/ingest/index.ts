@@ -9,6 +9,7 @@ import type { Job, Source } from "../types.js";
 
 export const adapters: Record<"greenhouse" | "lever" | "ashby", Adapter> = { greenhouse, lever, ashby };
 export * from "./common.js";
+export * from "./boards.js";
 export { greenhouse, lever, ashby };
 
 export interface CrawlResult {

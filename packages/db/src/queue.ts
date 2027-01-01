@@ -2,10 +2,11 @@ import type { CvExtraction, Workplace } from "@air/core";
 import { toProfile } from "@air/core";
 import type { Sql } from "./client.js";
 import { letters, mailOn, queueMail, seller } from "./mail.js";
+import { voiceOf, waysOf } from "./people.js";
 import { loadProfile, saveProfile, setCvExtraction } from "./profiles.js";
 
 export const MAX_CV_ATTEMPTS = 3;
-export type TaskKind = "crawl_djinni" | "enrich_djinni" | "crawl_jooble";
+export type TaskKind = "crawl_djinni" | "enrich_djinni" | "crawl_jooble" | "crawl_boards";
 
 /** Takes the oldest CV waiting to be parsed (a failed one after a pause). Safe with several workers. */
 export async function claimCv(sql: Sql, now = new Date()): Promise<{ id: string; userId: string; text: string; attempts: number } | undefined> {
@@ -32,8 +33,6 @@ export async function retryCv(sql: Sql, id: string): Promise<boolean> {
   return (await sql`update cv_uploads set status = 'parsed', attempts = 0, tried_at = null, error = null where id = ${id} and status in ('failed','parsed') and text is not null`).count === 1;
 }
 
-const DEFAULT_PREFS = { workplaces: ["remote", "hybrid"] as Workplace[], workAuthorization: ["UA"] };
-
 /**
  * Turns an extraction into the person's profile. Search preferences they already set
  * stay, and facts they confirmed before stay confirmed when the text is the same.
@@ -49,9 +48,11 @@ export async function applyExtraction(sql: Sql, uploadId: string, x: CvExtractio
   const prev = await loadProfile(sql, u.user_id);
   // The search form can be filled in while the CV is still being read: those answers count too.
   const had = !!prev && (prev.facts.length > 0 || prev.targetRoles.length > 0);
+  const { country } = await waysOf(sql, u.user_id);
   const next = toProfile(u.user_id, x, had
     ? { workplaces: prev!.workplaces, workAuthorization: prev!.workAuthorization, salaryFloor: prev!.salaryFloor }
-    : DEFAULT_PREFS);
+    // The country the person named or came from, until they say where they may work.
+    : { workplaces: ["remote", "hybrid"] as Workplace[], workAuthorization: country ? [country] : [] });
   if (had) {
     if (prev!.targetRoles.length) next.targetRoles = prev!.targetRoles;
     if (prev!.locations.length) next.locations = prev!.locations;
@@ -75,7 +76,7 @@ export async function applyExtraction(sql: Sql, uploadId: string, x: CvExtractio
   if (mailOn() && p.facts.length && !p.facts.some((f) => f.confirmed)) {
     const [a] = await sql<{ email: string | null }[]>`select email from auth.users where id = ${u.user_id}`;
     // Ten minutes later, and only if the facts are still waiting: most people stay on the page.
-    if (a?.email) await queueMail(sql, { userId: u.user_id, to: a.email, kind: "cv_ready", onceKey: `cv:${uploadId}`, delayMinutes: 10, ...letters.cvReady({ app: process.env.APP_URL ?? "", facts: p.facts.length, seller: seller() }) });
+    if (a?.email) await queueMail(sql, { userId: u.user_id, to: a.email, kind: "cv_ready", onceKey: `cv:${uploadId}`, delayMinutes: 10, ...letters.cvReady(await voiceOf(sql, u.user_id), { app: process.env.APP_URL ?? "", facts: p.facts.length, seller: seller() }) });
   }
   return { facts: p.facts.length, skills: p.skills.length };
 }

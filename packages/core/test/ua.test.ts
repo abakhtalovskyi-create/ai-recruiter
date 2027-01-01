@@ -105,7 +105,7 @@ describe("Ukrainian candidate edge cases", () => {
     const p: ProofProfile = { userId: "x", targetRoles: ["Python Developer"], skills: [], facts: [], locations: [], workplaces: [], workAuthorization: ["UA"] };
     const base = { id: "j", source: "djinni" as const, board: "djinni", externalId: "1", company: "C", title: "Python Developer", url: "u", workplace: "remote" as const, description: "Python" };
     expect(match(p, { ...base, locations: ["Europe"] }).blockers).toEqual([]);
-    expect(match(p, { ...base, locations: ["Poland"] }).blockers).toEqual(["Потрібне право на роботу: PL"]);
+    expect(match(p, { ...base, locations: ["Poland"] }).blockers).toEqual([{ kind: "country", places: ["PL"] }]);
   });
 });
 
@@ -114,7 +114,7 @@ describe("role families", () => {
     const dev: ProofProfile = { userId: "d", targetRoles: ["Python Engineer"], skills: [], facts: [], locations: [], workplaces: [], workAuthorization: ["UA"] };
     const qa: ProofProfile = { ...dev, targetRoles: ["QA Automation Engineer"] };
     const job = (title: string) => ({ id: title, source: "djinni" as const, board: "djinni", externalId: "1", company: "C", title, url: "u", locations: [], workplace: "remote" as const, description: "" });
-    expect(match(dev, job("Middle Python AQA Engineer")).blockers).toContain("Роль не з твого списку цілей");
+    expect(match(dev, job("Middle Python AQA Engineer")).blockers).toContainEqual({ kind: "role" });
     expect(match(dev, job("Senior Python Engineer")).blockers).toEqual([]);
     expect(match(qa, job("QA Automation Engineer (Python)")).blockers).toEqual([]);
   });

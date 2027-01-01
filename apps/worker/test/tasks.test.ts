@@ -3,7 +3,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Fetch } from "@air/core";
 import { type Sql, migrate, openJobs } from "@air/db";
-import { crawlDjinni, enrichDjinni } from "../src/tasks.js";
+import { crawlBoards, crawlDjinni, enrichDjinni } from "../src/tasks.js";
 
 const ADMIN = process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres";
 const name = `air_worker_${process.pid}_${Date.now()}`;
@@ -70,4 +70,18 @@ it("crawls Jooble with the partner key", async () => {
   const body = JSON.parse(raw("jooble-ua.json"));
   const r = await crawlJooble(sql, { fetch: site(), key: "K", delayMs: 0, now: () => t0, post: async (_u, b) => ({ ok: true, status: 200, json: async () => ((b as { page: string }).page === "1" ? body : { jobs: [] }) }) });
   expect(r.inserted).toBe(2);
+});
+
+it("reads company boards: keeps digital jobs that are not forgotten, closes what is gone", async () => {
+  await sql`update boards set active = false`;
+  await sql`insert into boards (source, board, company) values ('ashby', 'acme', 'Acme'), ('ashby', 'gone', null) on conflict do nothing`;
+  const at = new Date("2026-12-20T10:00:00Z");
+  const post = (id: string, title: string, publishedAt = "2026-12-15T10:00:00Z") => ({ id, title, publishedAt, location: "Lisbon, Portugal", jobUrl: `https://jobs.ashbyhq.com/acme/${id}`, descriptionPlain: "TypeScript, React" });
+  const fetch = (...jobs: unknown[]) => async (url: string) => (url.includes("gone") ? { ok: false, status: 404 } : { ok: true, status: 200, json: async () => ({ jobs }) }) as never;
+  const r = await crawlBoards(sql, { fetch: fetch(post("1", "Frontend Engineer"), post("2", "Barista"), post("3", "QA Engineer", "2026-05-01T10:00:00Z"), post("4", "Product Designer")), delayMs: 0, now: () => at });
+  expect(r).toMatchObject({ boards: 1, seen: 2, inserted: 2, failed: ["ashby:gone"] });
+  expect((await sql`select last_error from boards where board = 'gone'`)[0]!.last_error).toContain("404");
+  const again = await crawlBoards(sql, { fetch: fetch(post("1", "Frontend Engineer")), delayMs: 0, now: () => at });
+  expect(again).toMatchObject({ seen: 1, inserted: 0, closed: 1 });
+  expect((await sql`select id from jobs where board = 'acme' and closed_at is null`).map((x) => x.id)).toEqual(["ashby:acme:1"]);
 });

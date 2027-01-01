@@ -1,52 +1,51 @@
-import { plural } from "@air/core";
+import type { Job } from "@air/core";
+import { type T, msg } from "@air/core/src/i18n/t";
+import { money } from "@air/core/src/prices";
+import type { W } from "./t";
 
-const TZ = "Europe/Kyiv";
-export const day = (d: Date | string | null | undefined) =>
-  d ? new Date(d).toLocaleDateString("uk-UA", { timeZone: TZ, day: "numeric", month: "long" }) : "немає";
-export const fullDay = (d: Date | string | null | undefined) =>
-  d ? new Date(d).toLocaleDateString("uk-UA", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" }) : "немає";
-export const dayTime = (d: Date | string | null | undefined) =>
-  d ? new Date(d).toLocaleString("uk-UA", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "ще не було";
+type When = Date | string | null | undefined;
+const show = (t: W, d: Date | string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(t.tag, { timeZone: t.tz, ...o }).format(new Date(d)).replace(/\s*р\.?$/, "");
+export const day = (t: W, d: When) => (d ? show(t, d, { day: "numeric", month: "long" }) : t("none"));
+export const fullDay = (t: W, d: When) => (d ? show(t, d, { day: "numeric", month: "short", year: "numeric" }) : t("none"));
+export const dayTime = (t: W, d: When) => (d ? show(t, d, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : t("not yet"));
+/** 31 January 2027 */
+export const longDay = (t: W, d: Date | string) => show(t, d, { day: "numeric", month: "long", year: "numeric" });
+export const num = (t: T, n: number) => new Intl.NumberFormat(t.tag).format(n);
 
-/** 31 січня 2027 */
-export const longDay = (d: Date | string) => new Date(d).toLocaleDateString("uk-UA", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }).replace(/\s*р\.?$/, "");
-/** 1 193, with a space that does not break. */
-export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
-/** The sign after the number: in front of a heavy numeral it reads as a crossed-out price. */
-export const uah = (n: number) => `${num(n)}\u00a0₴`;
-
-export function ago(d: Date | string | null | undefined, now = Date.now()): string {
-  if (!d) return "ніколи";
+export function ago(t: T, d: When, now = Date.now()): string {
+  if (!d) return t("never");
   const m = Math.max(0, Math.floor((now - new Date(d).getTime()) / 60_000));
-  if (m < 1) return "щойно";
-  if (m < 60) return `${m} хв тому`;
+  if (m < 1) return t("just now");
+  if (m < 60) return t("{m} min ago", { m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h} год тому`;
+  if (h < 24) return t("{h} h ago", { h });
   const n = Math.floor(h / 24);
-  return `${n} ${plural(n, "день", "дні", "днів")} тому`;
+  return t("{n, plural, one{# day} other{# days}} ago", { n });
 }
 
 export const APP_STATUS: Record<string, string> = {
-  submitted: "Подано", viewed: "Переглянули", screen: "Скринінг", interview: "Інтерв’ю", final: "Фінал",
-  offer: "Офер", rejected: "Відмова", ghosted: "Без відповіді", withdrawn: "Відкликано",
+  submitted: msg("Sent"), viewed: msg("Viewed"), screen: msg("Screening"), interview: msg("Interview"), final: msg("Final"),
+  offer: msg("Offer"), rejected: msg("Rejected"), ghosted: msg("No answer"), withdrawn: msg("Withdrawn"),
 };
 export const CV_STATUS: Record<string, string> = {
-  uploaded: "завантажено", parsed: "чекає на розбір", processing: "розбираємо", extracted: "розібрано", confirmed: "підтверджено", failed: "не вдалося розібрати",
+  uploaded: msg("uploaded"), parsed: msg("waiting to be read"), processing: msg("being read"), extracted: msg("read"), confirmed: msg("confirmed"), failed: msg("could not be read"),
 };
 export const SENIORITY: Record<string, string> = {
-  intern: "Intern", junior: "Junior", mid: "Middle", senior: "Senior", lead: "Lead", staff: "Staff", manager: "Менеджер", principal: "Principal", director: "Директор",
+  intern: "Intern", junior: "Junior", mid: "Middle", senior: "Senior", lead: "Lead", staff: "Staff", manager: msg("Manager"), principal: "Principal", director: msg("Director"),
 };
-export const SOURCE: Record<string, string> = { djinni: "Djinni", dou: "DOU", jooble: "Jooble" };
-export const RESPONSE: Record<string, string> = { "Very high": "дуже активно", High: "активно", Medium: "середньо", Low: "рідко" };
-export const WORKPLACE: Record<string, string> = { remote: "Віддалено", hybrid: "Гібрид", onsite: "Офіс", unknown: "Формат не вказано" };
-export const ORDER_STATUS: Record<string, string> = { created: "не завершено", approved: "оплачено", declined: "відхилено", refunded: "повернено", expired: "прострочено" };
+export const SOURCE: Record<string, string> = { djinni: "Djinni", dou: "DOU", jooble: "Jooble", greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", boards: msg("Company pages") };
+export const RESPONSE: Record<string, string> = { "Very high": msg("very actively"), High: msg("actively"), Medium: msg("moderately"), Low: msg("rarely") };
+export const WORKPLACE: Record<string, string> = { remote: msg("Remote"), hybrid: msg("Hybrid"), onsite: msg("Office"), unknown: msg("Way of working not stated") };
+export const ORDER_STATUS: Record<string, string> = { created: msg("not finished"), approved: msg("paid"), declined: msg("declined"), refunded: msg("returned"), expired: msg("expired") };
 
-/** Yearly figures shown the way UA boards do: dollars a month. */
-export function salary(s?: { min?: number; max?: number; currency?: string }): string | null {
+/** Pay as the board itself names it: a month on Djinni, a year everywhere else, in the currency of the posting. */
+export function salary(t: T, j: Pick<Job, "salary" | "source">): string | null {
+  const s = j.salary, monthly = j.source === "djinni";
   if (!s || (!s.min && !s.max)) return null;
-  const sign = s.currency === "USD" || !s.currency ? "$" : `${s.currency} `;
-  const f = (v?: number) => (v ? `${sign}${Math.round(v / 12).toLocaleString("uk-UA")}` : "");
-  return s.min && s.max && s.min !== s.max ? `${f(s.min)}–${f(s.max)} на місяць` : `${s.min ? "" : "до "}${f(s.min ?? s.max)} на місяць`;
+  const f = (v: number) => money(monthly ? Math.round(v / 12) : Math.round(v), s.currency ?? "USD", t.tag);
+  const sum = s.min && s.max && s.min !== s.max ? `${f(s.min)}–${f(s.max)}` : s.min ? t("from {min}", { min: f(s.min) }) : t("up to {max}", { max: f(s.max!) });
+  return s.min && s.min === s.max ? f(s.min) + per(t, monthly) : sum + per(t, monthly);
 }
+const per = (t: T, monthly: boolean) => (monthly ? t(" a month") : t(" a year"));
 /** The day the terms and the privacy page last changed. */
-export const EDITION = "31 грудня 2026";
+export const EDITION = msg("1 January 2027");

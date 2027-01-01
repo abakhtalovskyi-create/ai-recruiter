@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Sql } from "./client.js";
+import type { PayCurrency } from "@air/core";
 import { accessUntil } from "./payments.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,7 +17,7 @@ export async function setAdmin(sql: Sql, email: string, on: boolean): Promise<st
 export interface Overview {
   users: number; new7d: number; active7d: number; withCv: number; confirmed: number; telegram: number;
   drafted: number; applied: number; applications: number; interviews: number; offers: number;
-  cvWaiting: number; cvFailed: number; openJobs: number; newJobs24h: number; revenue30d: number; paying: number;
+  cvWaiting: number; cvFailed: number; openJobs: number; newJobs24h: number; revenue30d: Partial<Record<PayCurrency, number>>; paying: number;
 }
 
 export async function overview(sql: Sql): Promise<Overview> {
@@ -36,8 +37,8 @@ export async function overview(sql: Sql): Promise<Overview> {
     (select count(*)::int from cv_uploads where status = 'failed') as "cvFailed",
     (select count(*)::int from jobs where closed_at is null) as "openJobs",
     (select count(*)::int from jobs where first_seen_at > now() - interval '24 hours') as "newJobs24h",
-    (select coalesce(sum(amount_uah - coalesce(refund_uah, 0)), 0)::int from orders where status in ('approved','refunded') and paid_at > now() - interval '30 days') as "revenue30d",
-    (select count(distinct user_id)::int from orders where status = 'approved' and amount_uah > 0 and access_until > now()) as paying`;
+    (select coalesce(json_object_agg(currency, n), '{}') from (select currency, sum(amount - coalesce(refunded, 0)) as n from orders where status in ('approved','refunded') and amount > 0 and paid_at > now() - interval '30 days' group by currency) x) as "revenue30d",
+    (select count(distinct user_id)::int from orders where status = 'approved' and amount > 0 and access_until > now()) as paying`;
   return r as unknown as Overview;
 }
 
@@ -45,11 +46,11 @@ export interface SourceHealth { source: string; open: number; lastOk: Date | nul
 
 export async function sourceHealth(sql: Sql): Promise<SourceHealth[]> {
   const rows = await sql`select b.source,
-      (select count(*)::int from jobs j where j.source = b.source and j.closed_at is null) as open,
+      (select count(*)::int from jobs j where (j.source = b.source or (b.source = 'boards' and j.source in ('greenhouse','lever','ashby'))) and j.closed_at is null) as open,
       (select max(finished_at) from crawl_runs r where r.source = b.source and r.error is null) as last_ok,
       e.error as last_error, e.finished_at as last_error_at,
       (select count(*)::int from crawl_runs r where r.source = b.source and r.error is not null and r.started_at > now() - interval '24 hours') as failed
-    from (select distinct source from crawl_queries) b
+    from (select distinct source from crawl_queries union select 'boards') b
     left join lateral (select error, finished_at from crawl_runs r where r.source = b.source and r.error is not null order by id desc limit 1) e on true
     order by b.source`;
   return rows.map((r) => ({ source: r.source, open: r.open, lastOk: r.last_ok, lastError: r.last_error, lastErrorAt: r.last_error_at, failed24h: r.failed }));
@@ -103,7 +104,7 @@ export async function giftAccess(sql: Sql, userId: string, days: number, now = n
   const cur = await accessUntil(sql, userId);
   const until = new Date(Math.max(cur?.getTime() ?? 0, now.getTime()) + days * 86_400_000);
   const id = `gift-${now.getTime()}-${randomBytes(3).toString("hex")}`;
-  await sql`insert into orders (id, user_id, plan, amount_uah, status, paid_at, access_until) values (${id}, ${userId}, 'gift', 0, 'approved', ${now}, ${until})`;
+  await sql`insert into orders (id, user_id, plan, amount, status, paid_at, access_until) values (${id}, ${userId}, 'gift', 0, 'approved', ${now}, ${until})`;
   return until;
 }
 
@@ -146,12 +147,12 @@ export async function saveQuery(sql: Sql, q: { source: string; query: string; pa
     on conflict (source, query) do update set pages = excluded.pages, active = excluded.active`;
 }
 
-export interface OrderRow { id: string; userId: string; email: string; plan: string; amount: number; status: string; createdAt: Date; paidAt: Date | null; accessUntil: Date | null }
+export interface OrderRow { id: string; userId: string; email: string; plan: string; amount: number; currency: PayCurrency; status: string; createdAt: Date; paidAt: Date | null; accessUntil: Date | null }
 
 export async function listOrders(sql: Sql, o: { userId?: string } = {}): Promise<OrderRow[]> {
   const rows = await sql`select o.*, u.email from orders o left join auth.users u on u.id = o.user_id
     where ${o.userId ? sql`o.user_id = ${o.userId}` : sql`true`} order by o.created_at desc limit 200`;
-  return rows.map((r) => ({ id: r.id, userId: r.user_id, email: r.email, plan: r.plan, amount: r.amount_uah, status: r.status, createdAt: r.created_at, paidAt: r.paid_at, accessUntil: r.access_until }));
+  return rows.map((r) => ({ id: r.id, userId: r.user_id, email: r.email, plan: r.plan, amount: r.amount, currency: r.currency, status: r.status, createdAt: r.created_at, paidAt: r.paid_at, accessUntil: r.access_until }));
 }
 
 export async function recentAdminLog(sql: Sql, limit = 30): Promise<{ at: Date; email: string | null; action: string; target: string | null }[]> {
@@ -199,7 +200,7 @@ export async function feed(sql: Sql, limit = 14): Promise<FeedItem[]> {
       union all (select at, user_id, 'confirmed', null from events where name = 'facts_confirmed' order by at desc limit ${limit})
       union all (select a.submitted_at, a.user_id, 'applied', j.title || ', ' || j.company from applications a join jobs j on j.id = a.job_id where a.submitted_at is not null order by a.submitted_at desc limit ${limit})
       union all (select a.status_changed_at, a.user_id, 'status', a.status from applications a where a.status not in ('draft','submitted') order by a.status_changed_at desc limit ${limit})
-      union all (select paid_at, user_id, 'paid', amount_uah::text from orders where status = 'approved' and amount_uah > 0 and paid_at is not null order by paid_at desc limit ${limit})
+      union all (select paid_at, user_id, 'paid', amount::text || ' ' || currency from orders where status = 'approved' and amount > 0 and paid_at is not null order by paid_at desc limit ${limit})
     ) x join auth.users u on u.id = x.user_id order by x.at desc limit ${limit}`;
 }
 
@@ -209,7 +210,7 @@ export async function attention(sql: Sql): Promise<Attention[]> {
   return sql<Attention[]>`select x.kind, x.id, x.user_id as "userId", u.email, x.note, x.at from (
       select 1 as rank, 'cv_failed' as kind, c.id::text as id, c.user_id, c.error as note, c.created_at as at from cv_uploads c where c.status = 'failed'
         and not exists (select 1 from cv_uploads n where n.user_id = c.user_id and n.created_at > c.created_at)
-      union all select 2, 'declined', o.id, o.user_id, o.amount_uah::text, o.created_at from orders o where o.status = 'declined' and o.created_at > now() - interval '3 days'
+      union all select 2, 'declined', o.id, o.user_id, o.amount::text || ' ' || o.currency, o.created_at from orders o where o.status = 'declined' and o.created_at > now() - interval '3 days'
         and not exists (select 1 from orders n where n.user_id = o.user_id and n.status = 'approved' and n.created_at > o.created_at)
       union all select 3, 'cv_slow', c.id::text, c.user_id, null, c.created_at from cv_uploads c where c.status in ('parsed','processing') and c.created_at < now() - interval '15 minutes'
       union all select 4, 'stuck', p.user_id::text, p.user_id, null, min(f.created_at) from profiles p join facts f on f.user_id = p.user_id group by p.user_id having bool_and(not f.confirmed) and min(f.created_at) < now() - interval '1 day' and min(f.created_at) > now() - interval '14 days'

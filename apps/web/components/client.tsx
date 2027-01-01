@@ -2,15 +2,18 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { useT } from "@/components/i18n";
 
 /** Submit button that shows work in progress and can't be pressed twice. */
 export function Submit({ children, busy, className = "btn", ...rest }: { children: React.ReactNode; busy?: string; className?: string; name?: string; value?: string }) {
+  const t = useT();
   const { pending } = useFormStatus();
-  return <button type="submit" className={className} aria-disabled={pending} disabled={pending} {...rest}>{pending ? busy ?? "Зачекай…" : children}</button>;
+  return <button type="submit" className={className} aria-disabled={pending} disabled={pending} {...rest}>{pending ? busy ?? t("Wait a moment…") : children}</button>;
 }
 
 /** Copies the text of a field, with the person's own edits. */
 export function CopyField({ target, children }: { target: string; children: React.ReactNode }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   return (
     <button type="button" className="btn" onClick={async () => {
@@ -18,7 +21,7 @@ export function CopyField({ target, children }: { target: string; children: Reac
       if (!el) return;
       try { await navigator.clipboard.writeText(el.value); } catch { el.select(); document.execCommand("copy"); }
       setDone(true); setTimeout(() => setDone(false), 2000);
-    }}><span aria-live="polite">{done ? "Скопійовано" : children}</span></button>
+    }}><span aria-live="polite">{done ? t("Copied") : children}</span></button>
   );
 }
 

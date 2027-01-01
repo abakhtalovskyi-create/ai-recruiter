@@ -25,6 +25,6 @@ export function telegram(token: string, f: typeof fetch = fetch): Call {
 
 export interface Update {
   update_id: number;
-  message?: { message_id: number; chat: { id: number; type: string }; from?: { first_name?: string }; text?: string };
+  message?: { message_id: number; chat: { id: number; type: string }; from?: { first_name?: string; language_code?: string }; text?: string };
   callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number } } };
 }

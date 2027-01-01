@@ -69,6 +69,13 @@ docker compose exec -T web pnpm tsx scripts/concierge/pending.ts apply <id> /dev
 Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `.env` and run `./deploy/setup.sh` again:
 with a token present it starts the bot too.
 
+## Languages and countries
+
+One site serves every country, there is nothing to install per market. English lives at `/`, Ukrainian at `/uk`; the cabinet has one
+address and speaks the language of the account. The country is taken from the account, then from the choice in the browser, then from
+Cloudflare's `CF-IPCountry` header when the domain is behind Cloudflare, then from the time zone and the browser's languages. Nobody is
+redirected by a guess: the reader sees an offer to switch. Search engines get the pairs of pages from `/sitemap.xml`.
+
 ## Letters
 
 Any SMTP account works. Set `SMTP_URL` and `MAIL_FROM` in `.env`; receipts, reminders before a renewal and
@@ -80,14 +87,21 @@ password links then go out by themselves. Set SPF and DKIM for the domain of `MA
    nothing is sold without them. Have a lawyer read `/terms`, `/refund` and `/privacy` first: the texts are drafts.
 2. In WayForPay create a merchant for the domain and ask support to turn on regular payments. Put the merchant login in
    `WFP_ACCOUNT`, the secret key in `WFP_SECRET` and the merchant password in `WFP_PASSWORD`.
-3. Set `PAYWALL=1`, run `./deploy/setup.sh`, buy a month with a real card, stop the renewal, ask for the refund on the
+3. For customers outside Ukraine connect Paddle, which sells in its own name and handles VAT and sales tax. In Paddle: Developer tools,
+   Authentication gives the API key (`PADDLE_API_KEY`) and the client-side token (`PADDLE_CLIENT_TOKEN`); Notifications, a new webhook to
+   `https://<domain>/api/pay/paddle` with the `transaction.*`, `subscription.*` and `adjustment.*` events gives `PADDLE_WEBHOOK_SECRET`; Checkout settings,
+   default payment link is `https://<domain>/pay`. Keep `PADDLE_SANDBOX=1` while trying it with a sandbox account. Products need not be made
+   there: the prices are in `packages/core/src/prices.ts`. Fill `SELLER_NAME_EN` and `SELLER_ADDRESS_EN` too, English pages show them.
+   With both providers connected, people in Ukraine see hryvnias and everybody else dollars, and can switch.
+4. Set `PAYWALL=1`, run `./deploy/setup.sh`, buy a month with a real card, stop the renewal, ask for the refund on the
    subscription page and send it from `/admin/payments`. The stop must say "вимкнено", which means WayForPay confirmed it.
 
 While `PAYWALL=0`, everything is open and free and no price is shown as a condition.
 
-## Schedules (Kyiv time)
+## Schedules
 
-Djinni 05:00 and 14:00, Jooble 05:15 (with `JOOBLE_API_KEY`), digest 09:00 (daily for subscribers, Mondays for everyone), reminders 11:00, weekly coach Monday 10:00.
+Jobs: company pages (Greenhouse, Lever, Ashby) 04:20 and 15:20 UTC, Djinni 05:00 and 14:00 Kyiv time, Jooble 05:15 Kyiv time (with `JOOBLE_API_KEY`).
+People, each by their own clock: digest 09:00 (daily for subscribers, Mondays for everyone), weekly coach Monday 10:00, reminders 11:00.
 
 ## Updates, logs, backups
 

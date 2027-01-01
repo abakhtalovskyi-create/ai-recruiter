@@ -9,3 +9,5 @@ export * from "./users.js";
 export * from "./queue.js";
 export * from "./admin.js";
 export * from "./mail.js";
+export * from "./paddle.js";
+export * from "./people.js";

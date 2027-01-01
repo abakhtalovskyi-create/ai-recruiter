@@ -3,10 +3,10 @@
  *   pnpm tsx scripts/diagnose.ts scripts/boards.json scripts/sample-profile.json
  */
 import { readFileSync } from "node:fs";
-import { crawl, diagnose, type ProofProfile, type Source } from "../packages/core/src/index.js";
+import { crawl, diagnose, type ProofProfile } from "../packages/core/src/index.js";
 
 const [boardsPath = "scripts/boards.json", profilePath = "scripts/sample-profile.json"] = process.argv.slice(2);
-const boards = JSON.parse(readFileSync(boardsPath, "utf8")) as { source: Source; board: string; company?: string }[];
+const boards = JSON.parse(readFileSync(boardsPath, "utf8")) as Parameters<typeof crawl>[0];
 const profile = JSON.parse(readFileSync(profilePath, "utf8")) as ProofProfile;
 
 const t0 = Date.now();

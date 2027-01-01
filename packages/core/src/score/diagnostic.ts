@@ -1,6 +1,6 @@
 import type { Job, ProofProfile } from "../types.js";
 import { type GhostContext, ghostScore } from "./ghost.js";
-import { type MatchResult, match } from "./match.js";
+import { type Blocker, type MatchResult, match } from "./match.js";
 
 /**
  * The free diagnostic (M2): what the market looks like for this person right now,
@@ -24,7 +24,7 @@ export interface Diagnostic {
   /** Median applications per eligible posting in the last 30 days, where the board shows it. */
   competition?: { medianApplications30d: number; sample: number };
   /** Why the rest were filtered out, most common first. */
-  blockers: { reason: string; jobs: number }[];
+  blockers: { reason: Blocker; jobs: number }[];
   best: { job: Job; match: MatchResult; ghost: number }[];
 }
 
@@ -79,7 +79,7 @@ export function diagnose(
     competition: ((xs) => (xs.length >= 5 ? { medianApplications30d: quantile(xs, 0.5), sample: xs.length } : undefined))(
       eligible.map((r) => r.job.signals?.applications30d).filter((x): x is number => typeof x === "number"),
     ),
-    blockers: countBy(rows.flatMap((r) => r.match.blockers.map((b) => b.replace(/:.*$/, "")))).map(([reason, n]) => ({ reason, jobs: n })),
+    blockers: countBy(rows.flatMap((r) => r.match.blockers.map((b) => b.kind))).map(([reason, n]) => ({ reason: reason as Blocker, jobs: n })),
     best: strong
       .sort((a, b) => b.match.score - a.match.score || a.ghost.score - b.ghost.score)
       .slice(0, opts.top ?? 10)

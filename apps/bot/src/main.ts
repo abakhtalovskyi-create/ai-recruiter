@@ -2,6 +2,7 @@
  * Telegram bot, long polling (no public URL needed):
  *   TELEGRAM_BOT_TOKEN=... DATABASE_URL=... TELEGRAM_LINK_SECRET=... APP_URL=... pnpm --filter @air/bot start
  */
+import { LOCALES, type Locale, translator } from "@air/core";
 import { connect } from "@air/db";
 import { type Update, telegram } from "./api.js";
 import { handleUpdate } from "./handlers.js";
@@ -11,10 +12,11 @@ const tg = telegram(need("TELEGRAM_BOT_TOKEN"));
 const ctx = { sql: connect(), tg, secret: need("TELEGRAM_LINK_SECRET"), appUrl: need("APP_URL") };
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
-await tg("setMyCommands", { commands: [
-  { command: "digest", description: "Добірка вакансій зараз" },
-  { command: "stop", description: "Більше не надсилати" },
-] });
+// The menu is in the language of the person's Telegram; without a language_code it is the one for everybody else.
+for (const locale of Object.keys(LOCALES) as Locale[]) {
+  const t = translator(locale);
+  await tg("setMyCommands", { commands: [{ command: "digest", description: t("A list of jobs now") }, { command: "stop", description: t("Stop sending") }], ...(locale !== "en" && { language_code: locale }) });
+}
 
 let offset = 0, running = true;
 process.on("SIGTERM", () => { running = false; });

@@ -56,28 +56,38 @@ createdb air_dev
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/air_dev
 pnpm --filter @air/db migrate
 NODE_USE_ENV_PROXY=1 pnpm --filter @air/worker once --query Python --details 20   # one crawl now
-pnpm --filter @air/worker start                  # scheduler: Djinni at 05:00 and 14:00 Kyiv
+NODE_USE_ENV_PROXY=1 pnpm --filter @air/worker once --boards                     # company pages, about 8 thousand jobs
+pnpm --filter @air/worker start                  # scheduler, see DEPLOY.md
 cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 ```
 
-- `apps/web`: Next.js app in Ukrainian. Registration and login (email + password), CV upload (PDF/DOCX/TXT), fact confirmation,
+- `apps/web`: Next.js app, one site for every country: English at `/`, Ukrainian at `/uk`, see "Languages and countries". Registration and login (email + password), CV upload (PDF/DOCX/TXT), fact confirmation,
   report, ranked vacancies with save/skip, drafts, application tracker, interview prep, billing, data export and deletion.
   Admin panel at `/admin` (make an admin: `pnpm tsx scripts/admin.ts you@example.com`).
-- `scripts/e2e/site.cjs` walks the whole site in a browser on a throwaway database; `AXE=<axe.min.js>` adds accessibility rules.
-- Design rules: "Стукай туди, де світиться". Every window is one real vacancy, and its light says how readily they answer: people and lamps = actively, curtains = not everyone, dark = rarely, blinds = no data yet (`components/street-art.ts`, plain canvas; `ReplyMark` is the same law in three tiny windows). The first page is a walk: night street, intercom (check by link), stairwell, desk, keys (prices), notice board (FAQ), roof at dawn. The reader is always seen from behind; the ginger cat is called Офер (`components/scene.tsx`). It snows from December to February. Jokes are about closed doors in general, never about a named company. Prices, terms and errors stay plain. No invented numbers, samples are labelled.
+- `scripts/e2e/site.cjs` walks the whole site in a browser on a throwaway database, in English or with `SPEAK=uk` in Ukrainian; `AXE=<axe.min.js>` adds accessibility rules.
+- Design rules: "Knock where the light is on" ("Стукай туди, де світиться"). Every window is one real vacancy, and its light says whether it is worth knocking. Djinni shows how readily recruiters answer: people and lamps = actively, curtains = not everyone, dark = rarely. Other boards don't, so there the light is freshness: up to 14 days lit, up to 45 curtains, older dark. Blinds = no data (the two laws are `replyLevel` and `lightBy`; `components/street-art.ts`, plain canvas; `ReplyMark` is the same law in three tiny windows). The first page is a walk: night street, intercom (check by link), stairwell, desk, keys (prices), notice board (FAQ), roof at dawn. The reader is always seen from behind; the ginger cat is called Offer (Офер) (`components/scene.tsx`). The street belongs to the country the reader works from (or the whole world), its houses to no city in particular. It snows from December to February where winter is white. Jokes are about closed doors in general, never about a named company. Prices, terms and errors stay plain. No invented numbers, samples are labelled.
 - Fonts, all self-hosted under OFL: Dela Gothic One for signs, Fixel for everything one reads or uses, Neucha for handwritten notes. In Dela Gothic a "3" looks like "З", so headings that start with a number stay in Fixel. There is no ʼ glyph, so the UI writes ’.
 - `apps/worker`: pg-boss jobs, background CV parsing, tasks started from the admin panel. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
 - Model access: `ANTHROPIC_API_KEY`, or a Claude subscription token in `CLAUDE_CODE_OAUTH_TOKEN` (Claude Code CLI) while testing.
   Without either, uploaded CVs wait for a hand extraction: `pnpm tsx scripts/concierge/pending.ts`.
 - Tests need Postgres at `TEST_DATABASE_URL` (default `postgres://postgres:postgres@localhost:5432/postgres`).
 
+## Languages and countries
+
+- English is the source. Code says `t("Open jobs")`, `t("{n, plural, one{# job} other{# jobs}}", { n })`, and `msg("...")` for lists outside functions.
+  A language is one file, `packages/core/src/i18n/<code>.ts`. To add one: copy `uk.ts`, translate the right-hand side, add a line to `LOCALES` and
+  `CATALOGUES`, and `components/speak-<code>.tsx`. `pnpm tsx scripts/i18n.ts <code>` lists what is missing, and a test fails while anything is.
+- Country, clock and currency belong to the person, not to the language: `apps/web/lib/i18n.ts` (`here()`), `packages/core/src/geo.ts`, `packages/core/src/prices.ts`.
+- Jobs: open feeds of the companies listed in `packages/core/src/ingest/boards.ts` (add a line to add a company) plus Djinni. Where a job is open to is read from
+  its locations, so a person sees jobs they may really take: their country, their region, or the whole world.
+
 ## Sprints 3-6 (what is in the box)
 
 - Learning from "Подаюсь / Не те" with reasons; Jooble partner API as a second source (`JOOBLE_API_KEY`).
 - Application drafts from confirmed facts only (Claude with the ledger guard, or a fact-quoting template), tracker,
   follow-up reminders in Telegram, silent applications marked ghosted at 21 days.
-- Subscription through WayForPay behind `PAYWALL=1`: report, vacancies, tracker and three letters are free for good; 399 ₴ a month
-  (renews itself, one tap stops it, a letter comes three days before) or 899 ₴ for three months in one payment. Full refund within
+- Subscription behind `PAYWALL=1`, hryvnias through WayForPay for Ukraine and dollars through Paddle for everybody else (prices in `packages/core/src/prices.ts`): report, vacancies, tracker and three letters are free for good; 399 ₴ a month
+  (renews itself, one tap stops it, a letter comes three days before) or 899 ₴ for three months in one payment; $19 and $45 in dollars. Full refund within
   14 days of the first payment, and on three months the unused part when a job is found. Refunds are asked for with a button and sent from `/admin/payments`.
 - Weekly coach on Mondays: the funnel leak and three experiments.
 - Data export (`/api/me/export`), full deletion, privacy page. Deployment: see `DEPLOY.md`.

@@ -1,7 +1,8 @@
 import type { Job, ProofProfile } from "./types.js";
 import { type GhostScore, ghostScore } from "./score/ghost.js";
 import { type MatchResult, match } from "./score/match.js";
-import { plural } from "./text.js";
+import { type T, msg } from "./i18n/t.js";
+import { replyLevel, lightBy, replyLine } from "./verdict.js";
 import { skillName } from "./report/person.js";
 import { type Preferences, preferenceAdjust } from "./score/feedback.js";
 
@@ -12,6 +13,8 @@ export interface DigestItem {
 }
 
 const RESPONSE_BONUS: Record<string, number> = { "Very high": 8, High: 5, Medium: 0, Low: -6 };
+/** For boards without reply data: a vacancy that has just opened is worth more than an old one. */
+const FRESH_BONUS = { 3: 4, 2: 0, 1: -6, 0: 0 } as const;
 
 /**
  * Every job worth showing to one person, best first: eligible, not likely ghost,
@@ -28,7 +31,7 @@ export function rankJobs(p: ProofProfile, jobs: Job[], opts: { now: Date; prefs?
     const ghost = ghostScore(job, { now: opts.now });
     if (ghost.band === "high") continue;
     const s = job.signals ?? {}, apps = s.applications30d;
-    const rank = m.score + adj + (RESPONSE_BONUS[s.responseActivity ?? ""] ?? 0) + (apps == null ? 0 : apps < 30 ? 4 : apps > 150 ? -4 : 0);
+    const rank = m.score + adj + (lightBy(job) === "fresh" ? FRESH_BONUS[replyLevel(job, opts.now.getTime())] : RESPONSE_BONUS[s.responseActivity ?? ""] ?? 0) + (apps == null ? 0 : apps < 30 ? 4 : apps > 150 ? -4 : 0);
     out.push({ x: { job, match: m, ghost }, rank });
   }
   return out.sort((a, b) => b.rank - a.rank).map((o) => o.x);
@@ -57,26 +60,26 @@ export function pickDigest(
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const RESPONSE_UA: Record<string, string> = { "Very high": "дуже активно", High: "активно", Medium: "середньо", Low: "рідко" };
+const RESPONSE: Record<string, string> = { "Very high": msg("very actively"), High: msg("actively"), Medium: msg("moderately"), Low: msg("rarely") };
 
 /** One Telegram message (HTML parse mode) per job: short, with the reason and the gap. */
-export function digestCard(x: DigestItem): string {
-  const s = x.job.signals ?? {};
+export function digestCard(t: T, x: DigestItem): string {
+  const s = x.job.signals ?? {}, name = (k: string) => skillName(t, k);
   const lines = [`<b>${esc(x.job.title)}</b>`, esc(x.job.company)];
-  const facts: string[] = s.responseActivity ? [`рекрутер відповідає ${RESPONSE_UA[s.responseActivity] ?? esc(s.responseActivity)}`] : [];
-  if (s.applications30d != null) facts.push(`${s.applications30d} ${plural(s.applications30d, "відгук", "відгуки", "відгуків")}`);
+  const facts: string[] = s.responseActivity ? [t("the recruiter answers {x}", { x: t(RESPONSE[s.responseActivity] ?? esc(s.responseActivity)) })] : lightBy(x.job) === "fresh" ? [esc(replyLine(t, x.job))] : [];
+  if (s.applications30d != null) facts.push(t("{x, plural, one{# application} other{# applications}}", { x: s.applications30d }));
   if (x.job.salary?.min || x.job.salary?.max) {
     const m = (v?: number) => (v ? `$${Math.round(v / 12).toLocaleString("en-US")}` : "");
-    facts.push([m(x.job.salary.min), m(x.job.salary.max)].filter(Boolean).join("–") + "/міс");
+    facts.push([m(x.job.salary.min), m(x.job.salary.max)].filter(Boolean).join("–") + t("/mo"));
   }
   lines.push(facts.join(" · "));
-  if (x.match.matched.length) lines.push(`Є в тебе: ${esc(x.match.matched.slice(0, 5).map(skillName).join(", "))}`);
-  if (x.match.missing.length) lines.push(`Бракує: ${esc(x.match.missing.slice(0, 3).map(skillName).join(", "))}`);
-  lines.push(`<a href="${esc(x.job.url)}">Відкрити вакансію</a>`);
+  if (x.match.matched.length) lines.push(t("You have: {name}", { name: esc(x.match.matched.slice(0, 5).map(name).join(", ")) }));
+  if (x.match.missing.length) lines.push(t("Missing: {name}", { name: esc(x.match.missing.slice(0, 3).map(name).join(", ")) }));
+  lines.push(t("<a href=\"{url}\">Open the job</a>", { url: esc(x.job.url) }));
   return lines.join("\n");
 }
 
-export function digestIntro(n: number, span: "day" | "week" = "day"): string {
-  if (!n) return "Сьогодні нових вакансій, які тобі добре підходять, немає. Краще пропустити день, ніж подаватися абикуди.";
-  return `${span === "day" ? "Сьогодні" : "За тиждень"} ${n} ${plural(n, "вакансія", "вакансії", "вакансій")} під тебе. Натисни «Подаюсь» або «Не те», так наступні добірки будуть точнішими.`;
+export function digestIntro(t: T, n: number, span: "day" | "week" = "day"): string {
+  if (!n) return t("No new jobs that fit you well today. Better to skip a day than to apply anywhere.");
+  return t("{day}: {n, plural, one{# job} other{# jobs}} for you. Press “Applying” or “Not for me”, and the next lists will be closer.", { day: span === "day" ? t("Today") : t("This week"), n });
 }

@@ -1,4 +1,4 @@
-import { type Job, type JobSignals, ghostScore, normalise, jobAsks } from "@air/core";
+import { type BoardSource, type Job, type JobSignals, BOARDS, ghostScore, keepAsks, normalise, jobAsks } from "@air/core";
 import type { Sql } from "./client.js";
 
 /** Same company + title, whatever board or id it came under. */
@@ -88,6 +88,21 @@ export async function closeStale(sql: Sql, source: string, days: number, now = n
   return r.count;
 }
 
+/** A company board lists everything it has, so what is not on it any more is closed. */
+export async function closeMissing(sql: Sql, source: string, board: string, ids: string[], now = new Date()): Promise<number> {
+  return (await sql`update jobs set closed_at = ${now} where source = ${source} and board = ${board} and closed_at is null and not (id = any(${ids}))`).count;
+}
+
+export interface Board { source: BoardSource; board: string; company: string | null }
+/** Our starting list of companies. Boards an admin has switched off stay off. */
+export async function seedBoards(sql: Sql): Promise<number> {
+  return (await sql`insert into boards ${sql(BOARDS.map((b) => ({ source: b.source, board: b.board, company: b.company ?? null })))} on conflict do nothing`).count;
+}
+export async function activeBoards(sql: Sql): Promise<Board[]> { return sql<Board[]>`select source, board, company from boards where active and source in ('greenhouse','lever','ashby') order by source, board`; }
+export async function boardDone(sql: Sql, b: Pick<Board, "source" | "board">, error: string | null): Promise<void> {
+  await sql`update boards set last_error = ${error}, last_ok_at = case when ${error}::text is null then now() else last_ok_at end where source = ${b.source} and board = ${b.board}`;
+}
+
 /** Open Djinni jobs we still lack detail stats for, newest first. */
 export async function jobsNeedingDetails(sql: Sql, limit: number, staleHours = 24, now = new Date()): Promise<{ id: string; url: string }[]> {
   const cutoff = new Date(now.getTime() - staleHours * 3_600_000);
@@ -105,12 +120,12 @@ interface JobRow {
   department: string | null; employment_type: string | null;
   salary_min: number | null; salary_max: number | null; salary_currency: string | null;
   description: string; published_at: Date | null; updated_at: Date | null;
-  first_seen_at: Date; last_seen_at: Date; signals: JobSignals;
+  first_seen_at: Date; last_seen_at: Date; signals: JobSignals; required_skills: string[]; nice_skills: string[];
 }
 
 export function rowToJob(r: JobRow): Job {
   const iso = (d: Date | null) => (d ? d.toISOString() : undefined);
-  return {
+  return keepAsks({
     id: r.id, source: r.source, board: r.board, externalId: r.external_id, company: r.company, title: r.title,
     url: r.url, applyUrl: r.apply_url ?? undefined, locations: r.locations, workplace: r.workplace,
     department: r.department ?? undefined, employmentType: r.employment_type ?? undefined,
@@ -119,7 +134,7 @@ export function rowToJob(r: JobRow): Job {
       : undefined,
     description: r.description, publishedAt: iso(r.published_at), updatedAt: iso(r.updated_at),
     firstSeenAt: iso(r.first_seen_at), lastSeenAt: iso(r.last_seen_at), signals: r.signals,
-  };
+  }, { required: r.required_skills, nice: r.nice_skills });
 }
 
 /** Open jobs seen within `days`, one per company+title (Djinni preferred over DOU). */

@@ -1,15 +1,22 @@
 /**
  * One crawl right now, without the scheduler:
  *   DATABASE_URL=... pnpm --filter @air/worker once [--details N] [--query Python]
+ *   DATABASE_URL=... pnpm --filter @air/worker once --boards     company career pages only
  */
-import { connect, migrate } from "@air/db";
+import { connect, migrate, seedBoards } from "@air/db";
 import { http } from "./http.js";
-import { crawlDjinni, enrichDjinni } from "./tasks.js";
+import { crawlBoards, crawlDjinni, enrichDjinni } from "./tasks.js";
 
 const arg = (k: string) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
 const log = (...a: unknown[]) => console.error(new Date().toISOString().slice(11, 19), ...a);
 const sql = connect();
 await migrate(sql);
+if (process.argv.includes("--boards")) {
+  await seedBoards(sql);
+  console.log(JSON.stringify(await crawlBoards(sql, { fetch: http, log })));
+  await sql.end();
+  process.exit(0);
+}
 const only = arg("--query");
 if (only) await sql`update crawl_queries set active = (query = ${only}) where source = 'djinni'`;
 console.log(JSON.stringify(await crawlDjinni(sql, { fetch: http, log })));

@@ -43,6 +43,8 @@ describe("skills", () => {
     expect(extractSkills("Kafka, Go")).toEqual(["go", "kafka"]);
     expect(extractSkills("You will go to market with us")).toEqual([]);
     expect(extractSkills("C# and .NET, C++")).toEqual(["cpp", "csharp"]);
+    expect(extractSkills("Own our GTM strategy and experimentation culture")).toEqual([]);
+    expect(extractSkills("GTM, GA4")).toEqual(["ga4", "gtm"]);
   });
   it("splits required and nice-to-have", () => {
     const r = requiredAndNice("Must: Python, Docker.\nNice to have: Kafka, Python");
@@ -74,7 +76,7 @@ describe("match", () => {
     expect(m.matched).toEqual(["aws", "distributed", "docker", "node", "postgres", "typescript"].filter((k) => profile.skills.some((s) => s.key === k)));
     expect(m.missing).toEqual(["distributed"]);
     expect(m.unproven).toEqual(["docker", "postgres"]);
-    expect(m.blockers).toEqual(["Потрібне право на роботу: US"]);
+    expect(m.blockers).toEqual([{ kind: "country", places: ["US"] }]);
   });
 
   it("accepts the EU remote role for someone allowed to work in Poland", async () => {
@@ -89,8 +91,8 @@ describe("match", () => {
   it("blocks hybrid and far-off level", async () => {
     const jobs = await allJobs();
     const m = match({ ...profile, targetRoles: ["Frontend Engineer"], seniority: "mid" }, jobs[3]!);
-    expect(m.blockers).toContain("Формат роботи: гібрид");
-    expect(m.blockers.some((b) => b.startsWith("Рівень: staff"))).toBe(true);
+    expect(m.blockers).toContainEqual({ kind: "format", asks: "hybrid" });
+    expect(m.blockers.some((b) => b.kind === "level" && b.asks === "staff")).toBe(true);
   });
 });
 

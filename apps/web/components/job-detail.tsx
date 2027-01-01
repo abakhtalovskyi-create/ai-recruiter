@@ -1,20 +1,23 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { type ProofProfile, GOOD_FIT, advice, fitLine, ghostScore, interviewPrep, match, replyLevel, replyLine, skillName, tier } from "@air/core";
+import { type ProofProfile, GOOD_FIT, advice, blockText, fitLine, ghostScore, interviewPrep, lightBy, match, replyLevel, replyLine, signalText, skillName, tier } from "@air/core";
 import { decisionMap, loadDraft, rowToJob } from "@air/db";
 import { sql } from "@/lib/db";
 import { confirmedOnly } from "@/lib/draft";
 import { myAccess, payInfo } from "@/lib/pay";
 import { conditions } from "@/lib/rows";
-import { APP_STATUS, SENIORITY, SOURCE, WORKPLACE, ago, day, salary } from "@/lib/ui";
+import { APP_STATUS, SOURCE, WORKPLACE, ago, day, salary } from "@/lib/ui";
 import { Icon } from "./icons";
 import { Fold, JobRoom, Letter, TopBar } from "./job-room";
 import { ReplyMark } from "./reply";
+import { rich } from "@/lib/rich";
+import { getT } from "@/lib/i18n";
 
 const dot = (s: string) => s.replace(/\.?$/, ".");
 
 /** One vacancy, answered in the order a person asks: is it worth it, do I fit, what do I send. */
 export async function JobDetail({ id, p, userId, preview, auto = false }: { id: string; p: ProofProfile; userId: string; /** Shown next to the list before anything is chosen. */ preview?: boolean; auto?: boolean }) {
+  const t = await getT();
   const [row] = await sql`select * from jobs where id = ${id}`;
   if (!row) notFound();
   const job = rowToJob(row as never), mine = confirmedOnly(p);
@@ -25,74 +28,74 @@ export async function JobDetail({ id, p, userId, preview, auto = false }: { id: 
   const fact = new Map(mine.facts.map((f) => [f.id, f.text])), skill = new Map(mine.skills.map((s) => [s.key, s]));
   // Skills proven by the same sentence stand together, so it is read once.
   const proven = new Map<string, string[]>();
-  for (const k of m.matched) { const why = skill.get(k)?.proof.map((x) => fact.get(x)).find(Boolean) ?? ""; proven.set(why, [...(proven.get(why) ?? []), skillName(k)]); }
-  const conds = conditions(job, m, { years: p.yearsExperience, english: p.englishLevel, seniority: p.seniority && SENIORITY[p.seniority] });
-  const pay = salary(job.salary), fits = m.eligible && m.score >= GOOD_FIT, prep = talking ? interviewPrep(mine, job) : null;
+  for (const k of m.matched) { const why = skill.get(k)?.proof.map((x) => fact.get(x)).find(Boolean) ?? ""; proven.set(why, [...(proven.get(why) ?? []), skillName(t, k)]); }
+  const conds = conditions(t, job, m, { years: p.yearsExperience, english: p.englishLevel, seniority: p.seniority });
+  const pay = salary(t, job), fits = m.eligible && m.score >= GOOD_FIT, prep = talking ? interviewPrep(t, mine, job) : null;
   const total = m.matched.length + m.missing.length, met = m.matched.length, badConds = conds.filter((c) => c.ok === false), okConds = conds.filter((c) => c.ok !== false);
   const go = m.eligible && g.band !== "high" && tier(job, m) === "start";
-  const answered = job.signals?.lastRespondedAt ? `Рекрутер востаннє відповідав ${ago(job.signals.lastRespondedAt)}` : "";
-  const pitch = [m.read && total ? (m.missing.length ? `Маєш ${met} з ${total} навичок, які просять` : fitLine(m, skillName)) : "", replyLine(job), answered].filter(Boolean);
+  const answered = job.signals?.lastRespondedAt ? t("The recruiter last replied {x}", { x: ago(t, job.signals.lastRespondedAt) }) : "";
+  const pitch = [m.read && total ? (m.missing.length ? t("You have {met} of the {total} skills they ask for", { met, total }) : fitLine(t, m, (k) => skillName(t, k))) : "", replyLine(t, job), answered].filter(Boolean);
   const good = met + okConds.length;
   // How often they answer is said above already, and a posting pushed up again tells its age itself.
   const pushed = g.signals.some((s) => s.code === "bumped"), odd = g.signals.filter((s) => !["slow_responses", "fast_responses", "silent"].includes(s.code) && !(pushed && s.code.startsWith("age_")));
   return (
-    <JobRoom key={id} id={id} url={job.applyUrl ?? job.url} source={SOURCE[job.source] ?? "сайті компанії"} decision={decisions.get(id)?.decision} sent={app?.status ?? null} closed={!!row.closed_at} auto={auto}
+    <JobRoom key={id} id={id} url={job.applyUrl ?? job.url} source={SOURCE[job.source] ?? t("company’s site")} decision={decisions.get(id)?.decision} sent={app?.status ?? null} closed={!!row.closed_at} auto={auto}
       plan={{ counted, left: a.freeLeft, info, pitch, weak: !fits || g.band === "high" || level === 1 }}
       letter={draft ? { edited: draft.edited, template: draft.source === "template", dropped: draft.dropped.filter((d) => d.where === "message").map((d) => d.text), cvLines: draft.cvLines.map((l) => l.text),
         lines: draft.message.map((l) => ({ text: l.text, facts: l.factIds.map((f) => fact.get(f)).filter((x): x is string => !!x) })) } : null}>
       <TopBar />
-      {row.closed_at && <p className="notice">Вакансію вже закрили {day(row.closed_at)}.</p>}
+      {row.closed_at && <p className="notice">{t("This job was closed {closed_at}.", { closed_at: day(t, row.closed_at) })}</p>}
       {preview ? <h2 className="vh1">{job.title}</h2> : <h1 className="vh1">{job.title}</h1>}
-      <p className="job-sub">{job.company}, {WORKPLACE[job.workplace]!.toLowerCase()}{job.locations.length > 0 && `, ${job.locations.slice(0, 3).join(", ")}`}{pay && <>. <b className="nowrap">{pay}</b></>}</p>
+      <p className="job-sub">{job.company}, {t(WORKPLACE[job.workplace]!).toLowerCase()}{job.locations.length > 0 && `, ${job.locations.slice(0, 3).join(", ")}`}{pay && <>. <b className="nowrap">{pay}</b></>}</p>
 
       <section className={`verdict-big ${go ? "go" : fits ? "" : "calm"}`}>
-        <span className="row"><ReplyMark level={level} label={false} /><b>{replyLine(job)}</b></span>
-        <h2>{advice(job, m, g)}</h2>
-        {!m.eligible && <p>{m.blockers.join(". ")}.</p>}
-        {n != null && <div className="queue only-wide" aria-hidden="true">{Array.from({ length: Math.min(n, 120) }, (_, i) => <i key={i} />)}{n > 120 && <span className="small">і ще {n - 120}</span>}<i className="you" /></div>}
-        <p className="small">{answered && `${answered}. `}{g.band !== "low" && odd.map((s) => dot(s.reason)).join(" ")}</p>
+        <span className="row"><ReplyMark level={level} by={lightBy(job)} label={false} /><b>{replyLine(t, job)}</b></span>
+        <h2>{advice(t, job, m, g)}</h2>
+        {!m.eligible && <p>{m.blockers.map((b) => blockText(t, b)).join(". ")}.</p>}
+        {n != null && <div className="queue only-wide" aria-hidden="true">{Array.from({ length: Math.min(n, 120) }, (_, i) => <i key={i} />)}{n > 120 && <span className="small">{t("and {n} more", { n: n - 120 })}</span>}<i className="you" /></div>}
+        <p className="small">{answered && `${answered}. `}{g.band !== "low" && odd.map((s) => dot(signalText(t, s))).join(" ")}</p>
       </section>
-      <p className="muted small src">Дані {SOURCE[job.source] ?? "сайту компанії"}, перевірено {ago(row.last_seen_at)}. <Link href="/how">Як рахуємо</Link></p>
+      <p className="muted small src">{rich(t, "Data from {source}, checked {last_seen_at}. <a>How we know</a>", { source: SOURCE[job.source] ?? t("the company’s site"), last_seen_at: ago(t, row.last_seen_at), a: (c) => <Link href={t.to("/how")}>{c}</Link> })}</p>
 
       {prep && (
         <section className="part" id="interview">
-          <h2>Підготовка до інтерв’ю</h2>
-          <p className="muted">Зібрано з вимог вакансії і твоїх підтверджених фактів.</p>
+          <h2>{t("Getting ready for the interview")}</h2>
+          <p className="muted">{t("Put together from what the job asks for and your confirmed facts.")}</p>
           <div className="lines">
-            {prep.strong.map((s) => <div key={s.skill} className="line"><span><b>Розкажи про {s.skill}</b><p>{s.facts.map(dot).join(" ")}</p></span></div>)}
-            {prep.stories.map((s) => <div key={s} className="line"><span><b>Результат із цифрою</b><p>{s}</p></span></div>)}
-            {prep.prepare.length > 0 && <div className="line"><span><b>Пригадай приклад</b><p>Ці навички є в резюме, але без прикладу: {prep.prepare.join(", ")}.</p></span></div>}
-            {prep.gaps.length > 0 && <div className="line"><span><b>Можуть спитати про {prep.gaps.join(", ")}</b><p>Цього в резюме немає. Скажи чесно і назви найближче, що знаєш.</p></span></div>}
-            <div className="line"><span><b>Спитай у них</b><p>{prep.ask.join(" ")}</p></span></div>
+            {prep.strong.map((s) => <div key={s.skill} className="line"><span><b>{t("Tell them about {skill}", { skill: s.skill })}</b><p>{s.facts.map(dot).join(" ")}</p></span></div>)}
+            {prep.stories.map((s) => <div key={s} className="line"><span><b>{t("A result with a number")}</b><p>{s}</p></span></div>)}
+            {prep.prepare.length > 0 && <div className="line"><span><b>{t("Think of an example")}</b><p>{t("These skills are in your CV, but without an example: {prepare}.", { prepare: prep.prepare.join(", ") })}</p></span></div>}
+            {prep.gaps.length > 0 && <div className="line"><span><b>{t("They may ask about {gaps}", { gaps: prep.gaps.join(", ") })}</b><p>{t("This isn’t in your CV. Say so honestly and name the closest thing you know.")}</p></span></div>}
+            <div className="line"><span><b>{t("Ask them")}</b><p>{prep.ask.join(" ")}</p></span></div>
           </div>
         </section>
       )}
 
       <section className="part">
-        <h2>{!m.read ? "Що вони просять" : m.missing.length ? `Маєш ${met} з ${total} навичок` : fitLine(m, skillName)}</h2>
-        {!m.read && <p className="muted">Не змогли виписати навички з цього опису, тож дивимося на посаду, рівень і досвід. Вимоги прочитай нижче.</p>}
+        <h2>{!m.read ? t("What they ask for") : m.missing.length ? t("You have {met} of {total} skills", { met, total }) : fitLine(t, m, (k) => skillName(t, k))}</h2>
+        {!m.read && <p className="muted">{t("We couldn’t pick out the skills from this description, so we look at the title, level and experience. Read the requirements below.")}</p>}
         <ul className="asks">
-          {m.missing.map((k) => <li key={k} className="no"><Icon name="close" size={18} /><span><b>{skillName(k)}</b><span className="muted">просять, а в резюме немає</span></span></li>)}
-          {badConds.map((c) => <li key={c.name} className="no"><Icon name="close" size={18} /><span><b>{c.name}: {c.asks}</b><span className="muted">{c.has.startsWith("не ") || c.has.startsWith("тобі") ? c.has : `у тебе ${c.has}`}</span></span></li>)}
+          {m.missing.map((k) => <li key={k} className="no"><Icon name="close" size={18} /><span><b>{skillName(t, k)}</b><span className="muted">{t("they ask for it, and it isn’t in the CV")}</span></span></li>)}
+          {badConds.map((c) => <li key={c.name} className="no"><Icon name="close" size={18} /><span><b>{c.name}: {c.asks}</b><span className="muted">{c.named ? t("you have {has}", { has: c.has }) : c.has}</span></span></li>)}
         </ul>
-        {m.missing.length > 0 && <p className="muted small" style={{ marginTop: 8 }}>Насправді є? <Link href="/app/profile#facts">Допиши факт</Link>, і він потрапить у відгук.</p>}
-        {good > 0 && <Fold label={`Збігається: ${good}`}>
+        {m.missing.length > 0 && <p className="muted small" style={{ marginTop: 8 }}>{rich(t, "Do you have it? <a>Add a fact</a>, and it will get into the letter.", { a: (c) => <Link href="/app/profile#facts">{c}</Link> })}</p>}
+        {good > 0 && <Fold label={t("It matches: {good}", { good })}>
           <ul className="asks">
-            {[...proven].map(([why, names]) => <li key={why || "-"}><Icon name="check" size={18} /><span><b>{names.join(", ")}</b><span className="muted">{why || <>у навичках є, прикладу немає. <Link href="/app/profile#facts">Додати</Link></>}</span></span></li>)}
-            {okConds.map((c) => <li key={c.name} className={c.ok ? "" : "dunno"}>{c.ok ? <Icon name="check" size={18} /> : <span className="q" aria-hidden="true">?</span>}<span><b>{c.name}: {c.asks}</b><span className="muted">{c.has.startsWith("не ") || c.has.startsWith("тобі") ? c.has : `у тебе ${c.has}`}</span></span></li>)}
+            {[...proven].map(([why, names]) => <li key={why || "-"}><Icon name="check" size={18} /><span><b>{names.join(", ")}</b><span className="muted">{why || <>{rich(t, "among your skills, but no example. <a>Add one</a>", { a: (c) => <Link href="/app/profile#facts">{c}</Link> })}</>}</span></span></li>)}
+            {okConds.map((c) => <li key={c.name} className={c.ok ? "" : "dunno"}>{c.ok ? <Icon name="check" size={18} /> : <span className="q" aria-hidden="true">?</span>}<span><b>{c.name}: {c.asks}</b><span className="muted">{c.named ? t("you have {has}", { has: c.has }) : c.has}</span></span></li>)}
           </ul>
         </Fold>}
       </section>
 
       <section className="part" id="draft">
-        <h2>Відгук</h2>
-        {app && <p className="notice ok" role="status">Надіслано {day(app.submitted_at)}, стан: {(APP_STATUS[app.status] ?? "").toLowerCase()}. <Link href="/app/applications">До заявок</Link></p>}
+        <h2>{t("Letter")}</h2>
+        {app && <p className="notice ok" role="status">{rich(t, "Sent {submitted_at}, status: {toLowerCase}. <a>To applications</a>", { submitted_at: day(t, app.submitted_at), toLowerCase: t(APP_STATUS[app.status] ?? app.status).toLowerCase(), a: (c) => <Link href="/app/applications">{c}</Link> })}</p>}
         <Letter />
       </section>
 
       <section className="part">
-        <h2>Опис вакансії</h2>
-        <details><summary>Прочитати тут</summary><p className="descr">{job.description}</p></details>
+        <h2>{t("Job description")}</h2>
+        <details><summary>{t("Read it here")}</summary><p className="descr">{job.description}</p></details>
       </section>
     </JobRoom>
   );

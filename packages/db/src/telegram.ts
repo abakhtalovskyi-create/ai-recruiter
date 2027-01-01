@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { MatchResult } from "@air/core";
+import { type Locale, type MatchResult, toLocale } from "@air/core";
 import type { Sql } from "./client.js";
+import { toZone } from "./people.js";
 
 /**
  * Deep-link token for t.me/<bot>?start=<token>: the user id and a short HMAC,
@@ -41,15 +42,16 @@ export async function userByChat(sql: Sql, chatId: number): Promise<string | und
   return r?.user_id;
 }
 
+export interface Recipient { userId: string; chatId: number; locale: Locale; tz: string }
 /** People to send a digest to: linked chat and at least one confirmed fact. */
-export async function digestRecipients(sql: Sql, only?: "paid" | "free", now = new Date()): Promise<{ userId: string; chatId: number }[]> {
-  const rows = await sql<{ user_id: string; telegram_chat_id: string }[]>`
-    select p.user_id, p.telegram_chat_id from profiles p
+export async function digestRecipients(sql: Sql, only?: "paid" | "free", now = new Date()): Promise<Recipient[]> {
+  const rows = await sql<{ user_id: string; telegram_chat_id: string; locale: string | null; tz: string | null }[]>`
+    select p.user_id, p.telegram_chat_id, a.locale, a.tz from profiles p join auth.users a on a.id = p.user_id
     where p.telegram_chat_id is not null
       and not exists (select 1 from auth.users u where u.id = p.user_id and u.blocked_at is not null)
       and exists (select 1 from facts f where f.user_id = p.user_id and f.confirmed)
       and ${only ? sql`${only === "paid"} = exists (select 1 from orders o where o.user_id = p.user_id and o.status = 'approved' and o.access_until > ${now})` : sql`true`}`;
-  return rows.map((r) => ({ userId: r.user_id, chatId: Number(r.telegram_chat_id) }));
+  return rows.map((r) => ({ userId: r.user_id, chatId: Number(r.telegram_chat_id), locale: toLocale(r.locale), tz: toZone(r.tz) }));
 }
 
 export async function shownJobIds(sql: Sql, userId: string): Promise<Set<string>> {
@@ -61,7 +63,7 @@ export async function recordShown(sql: Sql, userId: string, items: MatchResult[]
   for (const m of items) {
     await sql`insert into matches ${sql({
       user_id: userId, job_id: m.jobId, score: m.score, eligible: m.eligible,
-      blockers: m.blockers, missing: m.missing, unproven: m.unproven, shown_at: now,
+      blockers: m.blockers.map((b) => b.kind), missing: m.missing, unproven: m.unproven, shown_at: now,
     })} on conflict (user_id, job_id) do update set shown_at = excluded.shown_at, score = excluded.score`;
   }
 }
@@ -75,7 +77,7 @@ export async function setDecision(sql: Sql, userId: string, jobId: string, decis
 /** Same from the website, where the job may never have been in a digest. null clears the choice. */
 export async function decide(sql: Sql, userId: string, m: MatchResult, decision: "skip" | "save" | null, reason?: string): Promise<void> {
   await sql`insert into matches ${sql({
-    user_id: userId, job_id: m.jobId, score: m.score, eligible: m.eligible, blockers: m.blockers, missing: m.missing,
+    user_id: userId, job_id: m.jobId, score: m.score, eligible: m.eligible, blockers: m.blockers.map((b) => b.kind), missing: m.missing,
     unproven: m.unproven, decision, skip_reason: reason ?? null,
   })} on conflict (user_id, job_id) do update set decision = excluded.decision, skip_reason = excluded.skip_reason`;
 }

@@ -1,5 +1,5 @@
-import { type Fetch, type Post, djinni, dou, jooble, parseDjinniDetail } from "@air/core";
-import { type Sql, activeQueries, closeStale, finishRun, jobsNeedingDetails, saveDetail, saveJobs, startRun } from "@air/db";
+import { type Fetch, type Post, SourceError, adapters, djinni, dou, isDigital, jooble, parseDjinniDetail } from "@air/core";
+import { type Board, type Sql, activeBoards, activeQueries, boardDone, closeMissing, closeStale, finishRun, jobsNeedingDetails, saveDetail, saveJobs, startRun } from "@air/db";
 
 export interface TaskOpts {
   fetch: Fetch;
@@ -32,6 +32,43 @@ export async function crawlDjinni(sql: Sql, o: TaskOpts): Promise<{ seen: number
   }
   // Don't close anything if the whole crawl failed (site down, blocked): absence means nothing then.
   if (out.seen > 0) out.closed = await closeStale(sql, "djinni", 3, now());
+  return out;
+}
+
+/** Older openings on a career page are mostly forgotten ones. We do not walk people to them. */
+const BOARD_DAYS = 60;
+/**
+ * Career pages of companies all over the world, through the open feeds of Greenhouse, Lever and Ashby.
+ * One company at a time per service, and a minute of silence when a service says "too many": nobody is
+ * in a hurry here. One broken board never stops the rest.
+ */
+export async function crawlBoards(sql: Sql, o: TaskOpts & { pauseMs?: number }): Promise<{ boards: number; seen: number; inserted: number; closed: number; failed: string[] }> {
+  const now = o.now ?? (() => new Date()), out = { boards: 0, seen: 0, inserted: 0, closed: 0, failed: [] as string[] };
+  const boards = await activeBoards(sql), run = await startRun(sql, "boards", "all");
+  const read = async (b: Board) => {
+    for (let n = 0; ; n++) {
+      try { return await adapters[b.source]({ board: b.board, company: b.company ?? undefined }, o.fetch); }
+      catch (e) { if (!(e instanceof SourceError && e.status === 429) || n === 4) throw e; await sleep((o.pauseMs ?? 60_000) * (n + 1)); }
+    }
+  };
+  await Promise.all([...new Set(boards.map((b) => b.source))].map(async (source) => {
+    for (const b of boards.filter((x) => x.source === source)) {
+      try {
+        const old = +now() - BOARD_DAYS * 86_400_000;
+        const jobs = (await read(b)).filter((j) => isDigital(j.title) && (!j.publishedAt || Date.parse(j.publishedAt) > old));
+        const r = await saveJobs(sql, jobs, now());
+        out.boards++; out.seen += r.seen; out.inserted += r.inserted;
+        out.closed += await closeMissing(sql, b.source, b.board, jobs.map((j) => j.id), now());
+        await boardDone(sql, b, null);
+      } catch (e) {
+        out.failed.push(`${b.source}:${b.board}`);
+        await boardDone(sql, b, String(e).slice(0, 300));
+        o.log?.("board fail", b.source, b.board, String(e).slice(0, 200));
+      }
+      await sleep(o.delayMs ?? 1500);
+    }
+  }));
+  await finishRun(sql, run, { seen: out.seen, inserted: out.inserted, closed: out.closed, ...(out.boards === 0 && boards.length > 0 && { error: `All ${boards.length} boards failed` }) });
   return out;
 }
 

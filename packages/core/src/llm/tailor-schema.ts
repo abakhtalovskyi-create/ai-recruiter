@@ -1,16 +1,17 @@
 import { z } from "zod/v4";
 import { type DraftLine, type LedgerIssue, checkLines } from "../profile/ledger.js";
 import { jobAsks } from "../profile/asks.js";
-import { plural } from "../text.js";
+import { toLocale, translator } from "../i18n/index.js";
+import { languageOf } from "../text.js";
 import type { Fact, Job, ProofProfile } from "../types.js";
 
 /** A tailored application: CV highlights and a short message, every line citing facts. */
 export const TailorOutput = z.object({
-  language: z.enum(["uk", "en"]).describe("Language of the job posting; write everything in it"),
+  language: z.string().describe("Two-letter code of the job posting's language; write everything in it"),
   headline: z.string().describe("One-line CV headline for this job, using only facts"),
   cv_lines: z.array(z.object({ text: z.string(), fact_ids: z.array(z.string()) })).describe("4-6 CV bullets, most relevant to this job first"),
   message: z.array(z.object({ text: z.string(), fact_ids: z.array(z.string()) }))
-    .describe("Djinni/email message to the recruiter, 3-5 sentences; greeting and closing sentences may cite []"),
+    .describe("Message to the recruiter, 3-5 sentences; greeting and closing sentences may cite []"),
 });
 export type TailorOutput = z.infer<typeof TailorOutput>;
 
@@ -20,11 +21,12 @@ Rules, all strict:
 - Every CV line cites the ids of the facts it rests on. A message sentence that states anything about the candidate cites facts too; only the greeting and the closing may cite none.
 - You may rephrase and translate a fact, but keep every number exactly as written in the fact.
 - Pick the facts that matter most for this job's requirements. Fewer, stronger lines beat many.
-- Write in the job's language (Ukrainian or English). Plain, confident, no clichés, no exclamation marks.
+- Write in the job's language (English, German, Ukrainian, whatever it is). Plain, confident, no clichés, no exclamation marks.
 - If a required skill is missing from the facts, do not claim it. You may say the candidate is ready to learn it only if asked by the job and only once.`;
 
 export interface Draft {
-  language: "uk" | "en";
+  /** Two-letter code. */
+  language: string;
   headline: string;
   cvLines: DraftLine[];
   message: DraftLine[];
@@ -59,8 +61,6 @@ export function guardDraft(p: ProofProfile, out: TailorOutput, source: Draft["so
   return { language: out.language, headline: out.headline, cvLines: keep("cv", out.cv_lines), message: keep("message", out.message), dropped, source };
 }
 
-const isEnglish = (s: string) => (s.match(/[a-z]/gi)?.length ?? 0) > 2 * (s.match(/[а-яіїєґ]/gi)?.length ?? 0);
-
 /**
  * No-model fallback: the confirmed facts most relevant to the job, verbatim, and a
  * short message around them. Always passes the ledger because it only quotes facts.
@@ -75,22 +75,22 @@ export function templateDraft(p: ProofProfile, job: Job): Draft {
   };
   const facts = p.facts.filter((f) => f.confirmed && f.kind !== "education").sort((a, b) => score(b) - score(a));
   const top = facts.slice(0, 5);
-  // Facts are quoted verbatim, so the message must be in their language; Claude translates when available.
-  const en = isEnglish(job.description) && isEnglish(facts.map((f) => f.text).join(" ") || "x");
+  // Facts are quoted word for word, so the message is in their language; Claude translates when available.
+  const t = translator(toLocale(languageOf(facts.map((f) => f.text).join(" ") || job.description)));
   const role = p.targetRoles[0] ?? p.headline ?? "";
   const years = p.yearsExperience != null ? Math.floor(p.yearsExperience) : undefined;
-  const greet = en ? `Hello! I'd like to apply for the ${job.title} role at ${job.company}.` : `Добрий день! Хочу податися на вакансію ${job.title} у ${job.company}.`;
+  const greet = t("Hello! I’d like to apply for the {title} role at {company}.", { title: job.title, company: job.company });
   const intro = role
-    ? en ? `I'm a ${role}${years ? ` with ${years}+ years of experience` : ""}.` : `Я ${role}${years ? `, ${years}+ ${plural(years, "рік", "роки", "років")} досвіду` : ""}.`
+    ? t("I’m a {role}{years}.", { role, years: years ? t(" with {years}+ years of experience", { years }) : "" })
     : undefined;
   const introFact = p.facts.find((f) => f.confirmed && f.kind === "role");
   const msg: DraftLine[] = [{ text: greet, factIds: [] }];
   // The intro states years: only keep it if a role fact carries the number.
   if (intro && introFact && (!years || introFact.text.includes(String(years)))) msg.push({ text: intro, factIds: [introFact.id] });
   for (const f of top.slice(0, 2)) msg.push({ text: f.text.replace(/\.?$/, "."), factIds: [f.id] });
-  msg.push({ text: en ? "Happy to talk whenever suits you." : "Із задоволенням поговорю у зручний для вас час.", factIds: [] });
+  msg.push({ text: t("Happy to talk whenever suits you."), factIds: [] });
   return {
-    language: en ? "en" : "uk",
+    language: t.locale,
     headline: p.headline ?? role,
     cvLines: top.map((f) => ({ text: f.text, factIds: [f.id] })),
     message: msg,

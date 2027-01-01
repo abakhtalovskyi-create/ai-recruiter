@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { Cat } from "./scene";
+import { getT } from "@/lib/i18n";
 
 /** One sheet on the board: the question is always readable, the answer unfolds. */
 export const Notice = ({ q, children }: { q: string; children: React.ReactNode }) => <details className="pin"><summary>{q}</summary>{children}</details>;
 
 /** The one everybody is looking for. */
-export function Missing({ start }: { start: string }) {
+export async function Missing({ start }: { start: string }) {
+  const t = await getT();
   return (
     <div className="pin missing">
-      <h3>Загубився Офер</h3>
+      <h3>{t("Lost: Offer")}</h3>
       <div className="photo"><Cat pose="front" size={104} /></div>
-      <p>Рудий, з характером. Обходить темні двері, а де світиться, може й зайти. Востаннє бачили на співбесіді.</p>
-      <p>Хто шукає, відривайте:</p>
-      <div className="strips">{["Шукаю", "Шукаю", "Шукаю", "Шукаю", "Шукаю"].map((t, i) => i === 3 ? <i key={i} aria-hidden="true" /> : i === 1 ? <Link key={i} href={start}>{t}</Link> : <span key={i} aria-hidden="true">{t}</span>)}</div>
+      <p>{t("Ginger, strong opinions. Keeps away from dark doors, but may walk in where the light is on. Last seen at an interview.")}</p>
+      <p>{t("If you’re looking too, tear one off:")}</p>
+      <div className="strips">{[t("Looking"), t("Looking"), t("Looking"), t("Looking"), t("Looking")].map((t, i) => i === 3 ? <i key={i} aria-hidden="true" /> : i === 1 ? <Link key={i} href={start}>{t}</Link> : <span key={i} aria-hidden="true">{t}</span>)}</div>
     </div>
   );
 }

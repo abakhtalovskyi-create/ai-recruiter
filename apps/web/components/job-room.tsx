@@ -9,6 +9,9 @@ import { Icon } from "./icons";
 import { PaySheet } from "./pay";
 import { Sheet, type SheetState, useSheet } from "./sheet";
 import { useToast } from "./toast";
+import { rich } from "@/lib/rich";
+import { useT } from "@/components/i18n";
+import type { W } from "@/lib/t";
 
 /** The list knows what comes before and after the open vacancy, in the order and filter the person chose. */
 export interface Order { at: number; total: number; /** Moves along the list; on a phone it does not pile up steps for the Back button. */ step: (by: 1 | -1) => void; /** To the next one nobody decided about yet. */ onward: () => void; toList: () => void; hasNext: boolean }
@@ -40,6 +43,7 @@ function copyNow(text: string): boolean {
 export function JobRoom({ id, url, source, decision: decided, sent, closed, letter, plan, auto, children }: {
   id: string; url: string; source: string; decision?: string; sent: string | null; closed: boolean; letter: LetterData | null; plan: Plan; /** Back from the bank: write right away. */ auto: boolean; children: React.ReactNode;
 }) {
+  const t = useT();
   const [decision, setDecision] = useState(decided), [, start] = useTransition(), toast = useToast(), order = useContext(OrderCtx), pay = useSheet(), skip = useSheet(), more = useSheet(), router = useRouter();
   const [busy, setBusy] = useState(false), [secs, setSecs] = useState(0), [saved, setSaved] = useState(true), [asked, setAsked] = useState(false);
   const plain = letter?.lines.map((l) => l.text).join(" ") ?? "", edited = letter?.edited;
@@ -59,8 +63,8 @@ export function JobRoom({ id, url, source, decision: decided, sent, closed, lett
       const r = await draftNow(id);
       if (r.needPay) pay.open();
       else if (r.error) toast(r.error, { bad: true });
-      else if (r.left === 0) toast("Це був третій безкоштовний відгук");
-    } catch { toast("Не вдалося скласти текст. Перевір інтернет і спробуй ще раз.", { bad: true }); }
+      else if (r.left === 0) toast(t("That was your third free letter"));
+    } catch { toast(t("We couldn’t write the letter. Check your internet connection and try again."), { bad: true }); }
     setBusy(false);
   }, [id, pay, toast]);
   const began = useRef(false);
@@ -73,21 +77,21 @@ export function JobRoom({ id, url, source, decision: decided, sent, closed, lett
 
   const decide = (what: "skip" | "save" | null, reason?: string) => {
     const was = decision; setDecision(what ?? undefined);
-    start(async () => { try { await decideNow(id, what, reason); } catch { setDecision(was); toast("Не вдалося зберегти. Перевір інтернет.", { bad: true }); } });
+    start(async () => { try { await decideNow(id, what, reason); } catch { setDecision(was); toast(t("We couldn’t save it. Check your internet connection."), { bad: true }); } });
   };
   const type = (v: string) => { setText(v); setSaved(false); clearTimeout(timer.current); timer.current = setTimeout(async () => { setSaved(await editDraftNow(id, v === plain ? "" : v).catch(() => false)); }, 700); };
   const copy = async (go: boolean) => {
     let ok = copyNow(text);
     if (!ok) try { await navigator.clipboard.writeText(text); ok = true; } catch { /* below */ }
-    if (!ok) { toast("Браузер не дав скопіювати. Виділи текст вручну.", { bad: true }); setEdit(true); return; }
-    toast(go ? "Текст скопійовано, встав його у відгук" : "Текст скопійовано");
+    if (!ok) { toast(t("The browser didn’t let us copy. Select the text by hand."), { bad: true }); setEdit(true); return; }
+    toast(go ? t("The text is copied, paste it into the application") : t("Text copied"));
     if (go) { window.open(url, "_blank", "noopener"); remember(true); }
   };
   const mark = () => start(async () => {
-    try { await applyNow(id); remember(false); toast("Заявку додано. За тиждень підкажемо, чи час нагадати", { undo: () => { void unapplyNow(id); } }); }
-    catch { toast("Не вдалося зберегти. Перевір інтернет.", { bad: true }); }
+    try { await applyNow(id); remember(false); toast(t("The application is added. In a week we’ll tell you whether it’s time to follow up"), { undo: () => { void unapplyNow(id); } }); }
+    catch { toast(t("We couldn’t save it. Check your internet connection."), { bad: true }); }
   });
-  const no = (k: string) => skip.close(() => { decide("skip", k); toast("Приховали. Подібних буде менше.", { undo: () => { void decideNow(id, null).then(() => router.refresh()); } }); order?.onward(); });
+  const no = (k: string) => skip.close(() => { decide("skip", k); toast(t("Hidden. There will be fewer like this."), { undo: () => { void decideNow(id, null).then(() => router.refresh()); } }); order?.onward(); });
 
   // A sideways swipe turns the page like the "next" button does. It never decides anything.
   const from = useRef<{ x: number; y: number } | null>(null);
@@ -98,87 +102,90 @@ export function JobRoom({ id, url, source, decision: decided, sent, closed, lett
         {children}
       </article>
       <Bar />
-      <Sheet s={skip} label="Чому не те?">
-        <h2>Чому не те?</h2><p className="muted">Наступні добірки це врахують.</p>
-        <div className="choices">{Object.entries(SKIP_REASONS).map(([k, t]) => <button key={k} onClick={() => no(k)}>{t}</button>)}</div>
+      <Sheet s={skip} label={t("What’s wrong with it?")}>
+        <h2>{t("What’s wrong with it?")}</h2><p className="muted">{t("The next lists will take it into account.")}</p>
+        <div className="choices">{Object.entries(SKIP_REASONS).map(([k, name]) => <button key={k} onClick={() => no(k)}>{t(name)}</button>)}</div>
       </Sheet>
-      <Sheet s={more} label="Ще" className="more"><div>
-        <a href={url} target="_blank" rel="noopener noreferrer"><Icon name="out" />Відкрити на {source}</a>
-        {!sent && <button onClick={() => more.close(mark)}><Icon name="check" />Уже подано без нашого тексту</button>}
-        {letter && <button onClick={() => more.close(() => copy(false))}><Icon name="cv" />Лише скопіювати текст</button>}
-        {letter && <button onClick={() => more.close(write)}><Icon name="undo" />Скласти текст заново</button>}
-        {letter && !sent && decision !== "skip" && <button onClick={() => more.close(skip.open)}><Icon name="close" />Не те, приховати</button>}
+      <Sheet s={more} label={t("More")} className="more"><div>
+        <a href={url} target="_blank" rel="noopener noreferrer">{rich(t, "{icon}Open on {source}", { icon: <Icon name="out" />, source })}</a>
+        {!sent && <button onClick={() => more.close(mark)}>{rich(t, "{icon}I’ve already applied without your text", { icon: <Icon name="check" /> })}</button>}
+        {letter && <button onClick={() => more.close(() => copy(false))}>{rich(t, "{icon}Only copy the text", { icon: <Icon name="cv" /> })}</button>}
+        {letter && <button onClick={() => more.close(write)}>{rich(t, "{icon}Write the letter again", { icon: <Icon name="undo" /> })}</button>}
+        {letter && !sent && decision !== "skip" && <button onClick={() => more.close(skip.open)}>{rich(t, "{icon}Not for me, hide it", { icon: <Icon name="close" /> })}</button>}
       </div></Sheet>
       {plan.info && <PaySheet s={pay} info={plan.info} jobId={id} pitch={plan.pitch} weak={plan.weak} />}
     </Ctx.Provider>
   );
 }
 
-const left = (p: Plan) => (p.counted ? (p.left ? (p.left === 1 ? "останній безкоштовний" : `безкоштовно, ще ${p.left} з 3`) : "за підпискою") : "");
+const left = (t: W, p: Plan) => (p.counted ? (p.left ? (p.left === 1 ? t("the last free one") : t("free, {left} of 3 left", { left: p.left })) : t("with a subscription")) : "");
 
 /** One row on top: on a phone only the way back and what is not the main thing, on a computer all of it. */
 export function TopBar() {
+  const t = useT();
   const r = useRoom(), order = useContext(OrderCtx), saved = r.decision === "save";
   return (
     <div className="act">
-      {order && <button className="btn quiet sm only-phone to-list" onClick={order.toList}><Icon name="back" />Список</button>}
-      {order && order.at >= 0 && <span className="only-phone muted small at">{order.at + 1} з {order.total}</span>}
-      <span className="only-wide row">{r.letter ? <button className="btn" onClick={() => r.copy(true)}>Скопіювати і відкрити вакансію</button> : <button className="btn" onClick={r.write} disabled={r.busy}>{r.busy ? "Складаємо…" : "Скласти відгук"}</button>}
-        {!r.letter && <a className="btn ghost" href={r.url} target="_blank" rel="noopener noreferrer">Відкрити на {r.source}<Icon name="out" size={17} /></a>}{!r.letter && r.plan.counted && <span className="muted small">{left(r.plan)}</span>}</span>
+      {order && <button className="btn quiet sm only-phone to-list" onClick={order.toList}>{rich(t, "{icon}List", { icon: <Icon name="back" /> })}</button>}
+      {order && order.at >= 0 && <span className="only-phone muted small at">{t("{at} of {total}", { at: order.at + 1, total: order.total })}</span>}
+      <span className="only-wide row">{r.letter ? <button className="btn" onClick={() => r.copy(true)}>{t("Copy and open the job")}</button> : <button className="btn" onClick={r.write} disabled={r.busy}>{r.busy ? t("Writing…") : t("Write a letter")}</button>}
+        {!r.letter && <a className="btn ghost" href={r.url} target="_blank" rel="noopener noreferrer">{rich(t, "Open on {source}{icon}", { source: r.source, icon: <Icon name="out" size={17} /> })}</a>}{!r.letter && r.plan.counted && <span className="muted small">{left(t, r.plan)}</span>}</span>
       <span className="sp only-wide" />
-      {!r.sent && (r.decision === "skip" ? <button className="btn ghost sm" onClick={() => r.decide(null)}>Повернути до списку</button>
-        : <><button className="btn quiet save" aria-pressed={saved} onClick={() => r.decide(saved ? null : "save")}><Icon name={saved ? "check" : "bookmark"} size={18} /><span>{saved ? "Збережено" : "Зберегти"}</span></button>
-          <button className="btn quiet only-wide" onClick={r.skip.open}>Не те</button></>)}
-      <button className="btn quiet icon only-phone" aria-label="Ще дії" onClick={r.more.open}><Icon name="more" /></button>
+      {!r.sent && (r.decision === "skip" ? <button className="btn ghost sm" onClick={() => r.decide(null)}>{t("Back to the list")}</button>
+        : <><button className="btn quiet save" aria-pressed={saved} onClick={() => r.decide(saved ? null : "save")}><Icon name={saved ? "check" : "bookmark"} size={18} /><span>{saved ? t("Saved") : t("Save")}</span></button>
+          <button className="btn quiet only-wide" onClick={r.skip.open}>{t("Not for me")}</button></>)}
+      <button className="btn quiet icon only-phone" aria-label={t("More actions")} onClick={r.more.open}><Icon name="more" /></button>
     </div>
   );
 }
 
 /** Under the thumb: the one step that comes next, and it changes as the person goes on. */
 function Bar() {
+  const t = useT();
   const r = useRoom(), order = useContext(OrderCtx);
-  const next = order && <button className={`btn ghost ${r.letter ? "slim" : ""}`} aria-label="Далі" onClick={() => order.step(1)} disabled={!order.hasNext}>{!r.letter && "Далі"}<Icon name="next" size={r.letter ? 20 : 17} /></button>;
-  const no = !r.letter && !r.sent && r.decision !== "skip" && <button className="btn ghost" onClick={r.skip.open}>Не те</button>;
+  const next = order && <button className={`btn ghost ${r.letter ? "slim" : ""}`} aria-label={t("Next")} onClick={() => order.step(1)} disabled={!order.hasNext}>{!r.letter && t("Next")}<Icon name="next" size={r.letter ? 20 : 17} /></button>;
+  const no = !r.letter && !r.sent && r.decision !== "skip" && <button className="btn ghost" onClick={r.skip.open}>{t("Not for me")}</button>;
   return (
     <div className="jobbar">
-      {r.sent ? <button className="btn" onClick={() => order?.onward()}>Наступна вакансія<Icon name="next" size={17} /></button>
-        : r.asked && r.letter ? <><span className="ask-sent">Відгук надіслано?</span><button className="btn ghost" onClick={r.notYet}>Ще ні</button><button className="btn" onClick={r.mark}>Так, надіслано</button></>
-          : <>{no}<button className="btn" disabled={r.busy} onClick={() => (r.letter ? r.copy(true) : r.write())}>{r.busy ? `Складаємо… ${r.secs} с` : r.letter ? "Скопіювати й відкрити" : <span>Скласти відгук{r.plan.counted && <small>{left(r.plan)}</small>}</span>}</button>{next}</>}
+      {r.sent ? <button className="btn" onClick={() => order?.onward()}>{rich(t, "Next job{icon}", { icon: <Icon name="next" size={17} /> })}</button>
+        : r.asked && r.letter ? <><span className="ask-sent">{t("Have you sent the application?")}</span><button className="btn ghost" onClick={r.notYet}>{t("Not yet")}</button><button className="btn" onClick={r.mark}>{t("Yes, sent")}</button></>
+          : <>{no}<button className="btn" disabled={r.busy} onClick={() => (r.letter ? r.copy(true) : r.write())}>{r.busy ? t("Writing… {secs} s", { secs: r.secs }) : r.letter ? t("Copy and open##short") : <span>{rich(t, "Write a letter{small}", { small: r.plan.counted && <small>{left(t, r.plan)}</small> })}</span>}</button>{next}</>}
     </div>
   );
 }
 
 /** The letter: every sentence about the person shows the fact it stands on. */
 export function Letter() {
+  const t = useT();
   const r = useRoom(), [on, setOn] = useState<number | null>(null), { letter } = r;
-  if (r.busy) return <div className="doc" role="status"><div className="letter write">{[94, 82, 97, 60].map((w) => <i key={w} style={{ width: `${w}%` }} />)}</div><p className="why">Беремо твої факти й вимоги вакансії. Минуло {r.secs} с, зазвичай до двох хвилин.</p></div>;
+  if (r.busy) return <div className="doc" role="status"><div className="letter write">{[94, 82, 97, 60].map((w) => <i key={w} style={{ width: `${w}%` }} />)}</div><p className="why">{t("Taking your facts and what the job asks for. {secs} s so far, usually up to two minutes.", { secs: r.secs })}</p></div>;
   if (!letter) return (
     <div className="doc">
-      <p style={{ maxWidth: "56ch" }}>Складемо текст мовою вакансії лише з підтверджених фактів. Під кожним реченням буде видно, звідки воно.</p>
-      <div className="row only-wide"><button className="btn" onClick={r.write}>Скласти відгук</button>{!r.sent && <button className="btn quiet" onClick={r.mark}>Уже подано без нього</button>}{r.plan.counted && <span className="muted small">{left(r.plan)}</span>}</div>
+      <p style={{ maxWidth: "56ch" }}>{t("We’ll write it in the language of the job, only from the facts you confirmed. Under every sentence you’ll see where it comes from.")}</p>
+      <div className="row only-wide"><button className="btn" onClick={r.write}>{t("Write a letter")}</button>{!r.sent && <button className="btn quiet" onClick={r.mark}>{t("I’ve already applied without it")}</button>}{r.plan.counted && <span className="muted small">{left(t, r.plan)}</span>}</div>
     </div>
   );
   const { lines } = letter;
   return (
     <div className="doc">
-      {r.edit ? <textarea id="msg" aria-label="Текст відгуку" value={r.text} onChange={(e) => r.type(e.target.value)} rows={8} />
+      {r.edit ? <textarea id="msg" aria-label={t("Letter text")} value={r.text} onChange={(e) => r.type(e.target.value)} rows={8} />
         : <div className="letter" id="msg">{lines.map((l, i) => l.facts.length
           ? <span key={i}><span role="button" tabIndex={0} className={`s ${on === i ? "on" : ""}`} onPointerEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)}>{l.text}</span> </span> : <span key={i}>{l.text} </span>)}</div>}
-      <p className="why">{r.edit ? <span className="muted">{r.saved ? "Збережено. Надсилатиметься твоя версія." : "Зберігаємо…"} {r.text !== r.plain && <button className="link" onClick={() => { r.type(r.plain); r.setEdit(false); }}>Повернути початкову</button>}</span>
-        : on != null && lines[on]?.facts.length ? <><b>Звідки це:</b> {lines[on]!.facts.join(" ")}</> : <span className="muted">Торкнися підкресленого речення, щоб побачити факт, на якому воно тримається.</span>}</p>
-      {letter.template && <p className="why">Це простий варіант, складений без AI.{r.plan.counted && " У три безкоштовні не рахуємо."} <button className="link" onClick={r.write}>Спробувати з AI</button></p>}
+      <p className="why">{r.edit ? <span className="muted">{r.saved ? t("Saved. Your version will be the one to send.") : t("Saving…")} {r.text !== r.plain && <button className="link" onClick={() => { r.type(r.plain); r.setEdit(false); }}>{t("Bring back the first version")}</button>}</span>
+        : on != null && lines[on]?.facts.length ? <><b>{t("Where this comes from:")}</b> {lines[on]!.facts.join(" ")}</> : <span className="muted">{t("Touch an underlined sentence to see the fact it stands on.")}</span>}</p>
+      {letter.template && <p className="why">{rich(t, "This is a simple version, written without AI.{counted} <button>Try with AI</button>", { counted: r.plan.counted && t(" It doesn’t count as one of the three free ones."), button: (c) => <button className="link" onClick={r.write}>{c}</button> })}</p>}
       <div className="row">
-        <button className="btn only-wide" onClick={() => r.copy(true)}>Скопіювати і відкрити вакансію</button>
-        {!r.edit && <button className="btn ghost" onClick={() => r.setEdit(true)}><Icon name="edit" size={18} />Редагувати</button>}
-        <button className="btn quiet only-wide" onClick={() => r.copy(false)}>Лише скопіювати</button>
-        <button className="btn quiet only-wide" onClick={r.write}>Скласти заново</button>
+        <button className="btn only-wide" onClick={() => r.copy(true)}>{t("Copy and open the job")}</button>
+        {!r.edit && <button className="btn ghost" onClick={() => r.setEdit(true)}>{rich(t, "{icon}Edit", { icon: <Icon name="edit" size={18} /> })}</button>}
+        <button className="btn quiet only-wide" onClick={() => r.copy(false)}>{t("Only copy")}</button>
+        <button className="btn quiet only-wide" onClick={r.write}>{t("Write again")}</button>
       </div>
       {!r.sent && <div className="line only-wide" style={{ borderBottom: 0, paddingBottom: 0, marginTop: 10, borderTop: "1px solid var(--line-2)" }}>
-        <span><b>{r.asked ? "Відгук надіслано?" : "Коли надішлеш, познач"}</b><p className="muted small">За тиждень підкажемо, чи час нагадати про себе.</p></span>
-        <button className={r.asked ? "btn" : "btn ghost"} onClick={r.mark}>Заявку надіслано</button></div>}
-      {letter.cvLines.length > 0 && <details style={{ marginTop: 16 }}><summary><b>Що підняти вище в резюме під цю вакансію</b></summary><ul style={{ marginTop: 10 }}>{letter.cvLines.map((l, i) => <li key={i}>{l}</li>)}</ul></details>}
-      {letter.dropped.length > 0 && <details style={{ marginTop: 10 }}><summary><b>Що ми викреслили</b></summary><p className="muted small" style={{ marginTop: 8 }}>Ці речення не спиралися на твої факти, тому в текст не потрапили.</p><ul>{letter.dropped.map((l, i) => <li key={i} style={{ textDecoration: "line-through", color: "var(--ink-2)" }}>{l}</li>)}</ul></details>}
-      {r.plan.counted && r.plan.left === 0 && r.plan.info && <p className="muted small" style={{ margin: "16px 0 0" }}>Безкоштовні відгуки використано. Далі від 300 ₴ на місяць. <Link href="/app/billing">Що входить</Link></p>}
+        <span><b>{r.asked ? t("Have you sent the application?") : t("When you’ve sent it, mark it")}</b><p className="muted small">{t("In a week we’ll tell you whether it’s time to follow up.")}</p></span>
+        <button className={r.asked ? "btn" : "btn ghost"} onClick={r.mark}>{t("I’ve sent it")}</button></div>}
+      {letter.cvLines.length > 0 && <details style={{ marginTop: 16 }}><summary><b>{t("What to move up in your CV for this job")}</b></summary><ul style={{ marginTop: 10 }}>{letter.cvLines.map((l, i) => <li key={i}>{l}</li>)}</ul></details>}
+      {letter.dropped.length > 0 && <details style={{ marginTop: 10 }}><summary><b>{t("What we crossed out")}</b></summary><p className="muted small" style={{ marginTop: 8 }}>{t("These sentences didn’t stand on your facts, so they didn’t get into the text.")}</p><ul>{letter.dropped.map((l, i) => <li key={i} style={{ textDecoration: "line-through", color: "var(--ink-2)" }}>{l}</li>)}</ul></details>}
+      {r.plan.counted && r.plan.left === 0 && r.plan.info && <p className="muted small" style={{ margin: "16px 0 0" }}>{rich(t, "The free letters are used up. From here it’s {from} a month. <a>What’s included</a>", { a: (c) => <Link href="/app/billing">{c}</Link> })}</p>}
     </div>
   );
 }

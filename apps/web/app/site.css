@@ -15,6 +15,8 @@
 .plain article { max-width:720px; } .plain .lead { font-size:19px; } .plain li { margin:7px 0; }
 .brief { background:#fff8b8; border-radius:3px; box-shadow:0 5px 14px rgba(70,50,20,.18); padding:20px 24px; margin:20px 0; } .brief h2 { margin-top:0; }
 .plain .sheet td .reply { margin-right:8px; } .plain .sheet th { text-align:left; font-weight:500; font-size:14px; color:var(--ink-2); padding:8px 12px 8px 0; } .plain .sheet .r { text-align:right; }
+.site:has(.lang-offer) .road { min-height:clamp(690px,calc(100svh - 120px),900px); } .langs { display:inline-flex; flex-wrap:wrap; gap:4px 18px; } .langs a { display:inline-flex; align-items:center; min-height:44px; } .foot .langs { margin-top:10px; } .foot .langs a[aria-current] { text-decoration:none; color:#fff; font-weight:600; }
+.lang-offer { display:flex; align-items:center; justify-content:center; gap:10px; background:#ffd268; color:var(--ink); padding:2px 6px 2px 16px; font-size:16px; } .lang-offer a { font-weight:600; display:inline-block; padding:10px 0; } .lang-offer button { border:0; background:none; width:44px; height:44px; font-size:24px; line-height:1; cursor:pointer; color:inherit; }
 .foot { background:#2a1636; color:#f3e3ea; padding-block:36px; } .foot .muted { color:#cdb6c6; }
 
 /* The street: every window is a vacancy, and light in it means they answer. */
@@ -42,7 +44,7 @@
 .bubble span { display:block; font-size:13.500px; color:#8a4b0b; font-weight:600; } .bubble.l1 span,.bubble.l0 span { color:var(--ink-2); } .bubble b { display:block; font-size:17px; line-height:1.2; margin:3px 0 2px; } .bubble small { font-size:14px; color:var(--ink-2); } .bubble a { display:flex; align-items:center; min-height:40px; font-weight:500; }
 @keyframes speak { from { opacity:0; scale:.9; } }
 .us { position:absolute; left:43.500%; bottom:66px; display:flex; align-items:flex-end; gap:2px; pointer-events:none; z-index:2; }
-.us { transition:left 500ms cubic-bezier(.4,.1,.3,1); } .us .walker { width:92px; height:auto; } .us .cat { margin-bottom:2px; }
+.us { transition:left 500ms cubic-bezier(.4,.1,.3,1); } .to-left .us { left:22%; } .to-right .us { left:66%; } .us .walker { width:92px; height:auto; } .us .cat { margin-bottom:2px; }
 .walking .leg.a, .walking .leg.b { animation:step 460ms infinite ease-in-out; } .walking .leg.b { animation-delay:-230ms; } .walking .upper { animation:bob 230ms infinite alternate ease-in-out; } .walking .us .cat { animation:bob 200ms infinite alternate ease-in-out; }
 @keyframes step { 0%,100% { transform:none; } 50% { transform:translateY(-9px); } } @keyframes bob { to { transform:translateY(-2.500px); } }
 .us .walker .tail { transform-origin:42px 56px; animation:wind 2.4s infinite alternate ease-in-out; } @keyframes wind { from { transform:rotate(-5deg); } to { transform:rotate(9deg); } }
@@ -54,6 +56,8 @@
 .fields { display:flex; margin:0; gap:8px; overflow-x:auto; scrollbar-width:none; flex:1; padding-block:3px; }
 .fields button, .stop { flex:none; min-height:44px; padding:6px 14px; border:0; border-radius:8px; background:rgba(255,246,226,.1); font:500 16px var(--text); color:#fff6e2; cursor:pointer; white-space:nowrap; } .fields small { font-size:14px; color:#ffd268; margin-left:4px; }
 .fields button:hover, .stop:hover { background:rgba(255,246,226,.2); } .fields button[aria-pressed=true] { background:#fff1d2; color:var(--ink); } .fields button[aria-pressed=true] small { color:#7a4a06; }
+.from { flex:none; display:flex; align-items:center; gap:8px; min-height:44px; margin:0; padding:0 4px 0 12px; border-radius:8px; background:#ffd268; color:var(--ink); font:500 16px var(--text); position:relative; }
+.from select { field-sizing:content; width:auto; max-width:190px; min-height:44px; padding:0 30px 0 0; border:0; background-color:transparent; font:600 16px var(--text); color:inherit; cursor:pointer; text-overflow:ellipsis; } .from:focus-within { outline:3px solid #fff; outline-offset:2px; } .from select:focus { outline:0; } .from[aria-busy=true] { opacity:.6; } .from option { color:var(--ink); background:#fff; }
 .stop { width:44px; padding:0; display:grid; place-items:center; }
 
 .porch h2, .hall h2, .table h2, .keys h2, .board h2, .dawn h2 { font:400 clamp(33px,4.7vw,66px)/1.04 var(--sign); letter-spacing:-.01em; margin:0; }
@@ -161,7 +165,7 @@
   .two, .desk, .hall-words, .hooks { grid-template-columns:minmax(0,1fr); }
   .gate { grid-template-columns:1fr; } .gate aside { display:none; }
   .gate > section { justify-content:flex-start; }
-  .road { min-height:0; padding-bottom:440px; }
+  .road, .site:has(.lang-offer) .road { min-height:0; padding-bottom:440px; }
   .words { position:sticky; left:0; width:100vw; padding-right:clamp(18px,4vw,48px); padding-top:16px; pointer-events:none; } .words a { pointer-events:auto; }
   .moon { width:56px; height:56px; right:26px; top:22px; }
   .pins { columns:2; }
@@ -171,9 +175,10 @@
   .top > div { min-height:60px; }
   .ask { flex-direction:column; }
   .top nav a:not(.btn) { min-height:44px; display:flex; align-items:center; }
-  .top nav a.wide { display:none; }
+  .top nav .wide { display:none !important; }
+  .signs { padding-inline:12px; } .from span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } .from { padding-left:10px; gap:5px; } .from select { max-width:128px; padding-right:22px; }
   .night h1 { font-size:clamp(38px,12.600vw,56px); } .night .lead { margin:14px 0 16px; } .night .words .btn { width:100%; min-height:50px; } .night .words .row { gap:10px; }
-  .us { left:46%; } .to-left .us { left:2px; } .to-right .us { left:calc(100% - 128px); } .us .walker { width:80px; }
+  .us { left:46%; } .night.to-left .us { left:2px; } .night.to-right .us { left:calc(100% - 128px); } .us .walker { width:80px; }
   .door:nth-child(1), .door:nth-child(5) { display:none; } .doors { grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; } .door .note { width:86%; font-size:17px; }
   .hall { background:linear-gradient(#f1e7cf 0 calc(100% - 205px),#1d3f3b calc(100% - 205px) calc(100% - 200px),#3f8177 calc(100% - 200px) calc(100% - 92px),#6b4a3a calc(100% - 92px) calc(100% - 84px),#a98a6d calc(100% - 84px)); }
   .pencil { display:none; } .pins { columns:1; }

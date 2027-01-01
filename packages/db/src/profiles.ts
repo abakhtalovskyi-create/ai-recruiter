@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { type CvExtraction, type Fact, type ProofProfile, type Skill, extractSkills, skillName } from "@air/core";
+import { type CvExtraction, type Fact, type ProofProfile, type Skill, extractSkills, skillName, translator } from "@air/core";
 import type { Sql } from "./client.js";
 
+/** Names are kept in English and translated where they are shown. */
+const en = translator("en");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Make sure a profile row exists for a signed-in user (auth.users row created at registration). */
@@ -104,7 +106,7 @@ export async function setConfirmed(sql: Sql, userId: string, factIds: string[], 
 async function proveSkills(sql: Sql, userId: string, factId: string, text: string): Promise<void> {
   const keys = extractSkills(text);
   await sql`update profile_skills set proof = array_remove(proof, ${factId}::uuid) where user_id = ${userId} and not (skill_key = any(${keys}))`;
-  for (const k of keys) await sql`insert into profile_skills (user_id, skill_key, name, proof) values (${userId}, ${k}, ${skillName(k)}, array[${factId}::uuid])
+  for (const k of keys) await sql`insert into profile_skills (user_id, skill_key, name, proof) values (${userId}, ${k}, ${skillName(en, k)}, array[${factId}::uuid])
     on conflict (user_id, skill_key) do update set proof = case when ${factId}::uuid = any(profile_skills.proof) then profile_skills.proof else profile_skills.proof || ${factId}::uuid end`;
 }
 const answer = (text: string) => [{ type: "user_answer", ref: text }];
@@ -174,7 +176,7 @@ export async function exportUserData(sql: Sql, userId: string): Promise<Record<s
     drafts: await q("drafts"),
     applications: apps,
     application_events: ids.length ? await sql`select * from application_events where application_id = any(${ids}::uuid[])` : [],
-    account: (await sql`select email, created_at, last_seen_at from auth.users where id = ${userId}`)[0] ?? null,
+    account: (await sql`select email, locale, tz, country, created_at, last_seen_at from auth.users where id = ${userId}`)[0] ?? null,
     coach_weeks: await q("coach_weeks"),
     consents: await q("consents"),
     orders: await q("orders"),

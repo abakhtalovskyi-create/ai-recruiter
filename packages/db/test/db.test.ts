@@ -135,6 +135,7 @@ describe("applications", () => {
 describe("payments", () => {
   const uid = "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e";
   const cfg = { account: "test_merch", secret: "flk3409refn54t54t*FNJRET", domain: "example.test", serviceUrl: "https://example.test/api/pay/wayforpay", returnUrl: "https://example.test/api/pay/return", password: "p" };
+  const pay = { wfp: cfg, paddle: null };
   const now = new Date("2026-12-31T12:00:00Z"), DAY = 86_400_000;
   const hmac = (...p: unknown[]) => createHmac("md5", cfg.secret).update(p.join(";")).digest("hex");
   const cb = (orderReference: unknown, amount: number, transactionStatus = "Approved") => {
@@ -166,7 +167,7 @@ describe("payments", () => {
   it("creates a signed order that renews, accepts only a valid callback, opens access once", async () => {
     const f = await createOrder(sql, cfg, uid, "copilot_month", { now, email: "pay@example.test" });
     month = String(f.orderReference);
-    expect(f.merchantSignature).toBe(hmac("test_merch", "example.test", f.orderReference, f.orderDate, 399, "UAH", "Програма для підготовки відгуків, місяць", 1, 399));
+    expect(f.merchantSignature).toBe(hmac("test_merch", "example.test", f.orderReference, f.orderDate, 399, "UAH", "Software for preparing job applications, 1 month", 1, 399));
     expect(f).toMatchObject({ regularMode: "monthly", regularOn: "1", dateNext: "31.01.2027", returnUrl: `https://example.test/api/pay/return?order=${month}`, clientEmail: "pay@example.test" });
     const good = cb(month, 399);
     expect(verifyCallback(cfg, good)).toBe(true);
@@ -199,32 +200,33 @@ describe("payments", () => {
 
   it("stops at once, or keeps trying until the bank confirms, and returns money taken meanwhile", async () => {
     const at = new Date("2027-02-10T10:00:00Z"), silent = bank(1), ok = bank();
-    expect(await stopSubscription(sql, cfg, uid, { now: at, send: silent.send })).toBe("stopping");
+    expect(await stopSubscription(sql, pay, uid, { now: at, send: silent.send })).toBe("stopping");
     await applyCallback(sql, cb(`${month}_WFPREG-2`, 399), new Date("2027-02-28T10:00:00Z"));
     expect((await refundRequests(sql, { userId: uid }))[0]).toMatchObject({ reason: "charged_after_stop", amount: 399, orderId: `${month}_WFPREG-2` });
-    expect((await checkSubscriptions(sql, cfg, { now: at, send: ok.send })).stopped).toEqual([month]);
+    expect((await checkSubscriptions(sql, pay, { now: at, send: ok.send })).stopped).toEqual([month]);
     expect(ok.calls[0]).toEqual(["SUSPEND", month]);
     expect((await accessUntil(sql, uid))!.toISOString().slice(0, 10)).toBe("2027-03-28"); // no spare days: the paid period only
-    expect(await resumeSubscription(sql, cfg, uid, { now: at, send: ok.send })).toBe(true);
+    expect(await resumeSubscription(sql, pay, uid, { now: at, send: ok.send })).toBe(true);
     expect((await subscriptionOf(sql, uid))!.status).toBe("active");
-    await stopSubscription(sql, cfg, uid, { now: at, send: ok.send });
-    expect(await checkSubscriptions(sql, cfg, { now: new Date("2027-03-28T09:00:00Z"), send: ok.send })).toMatchObject({ ended: 1 });
+    await stopSubscription(sql, pay, uid, { now: at, send: ok.send });
+    expect(await checkSubscriptions(sql, pay, { now: new Date("2027-03-28T09:00:00Z"), send: ok.send })).toMatchObject({ ended: 1 });
     expect(await subscriptionOf(sql, uid)).toBeNull();
   });
 
   it("knows what can be returned", () => {
-    const o = (plan: string, amount: number, first: boolean) => ({ plan, amount, first, status: "approved", paidAt: now });
+    const o = (plan: string, amount: number, first: boolean, currency: "UAH" | "USD" = "UAH") => ({ plan, amount, first, currency, status: "approved", paidAt: now });
     expect(refundable(o("copilot_month", 399, true), new Date(+now + 10 * DAY))).toEqual({ amount: 399, reason: "first_14_days" });
     expect(refundable(o("copilot_month", 399, false), new Date(+now + 10 * DAY))).toBeNull();
     expect(refundable(o("months_3", 899, false), new Date(+now + 20 * DAY))).toEqual({ amount: 500, reason: "found_job" });
     expect(refundable(o("months_3", 899, false), new Date(+now + 40 * DAY))).toEqual({ amount: 101, reason: "found_job" });
+    expect(refundable(o("months_3", 45, false, "USD"), new Date(+now + 20 * DAY))).toEqual({ amount: 26, reason: "found_job" });
     expect(refundable(o("months_3", 899, false), new Date(+now + 75 * DAY))).toBeNull();
   });
 
   it("sends a refund and closes the request", async () => {
     const [r] = await refundRequests(sql, { userId: uid, open: true });
-    expect(await payRefund(sql, cfg, r!.id, { send: bank(1, { transactionStatus: "Declined", reason: "no money" }).send })).toEqual({ ok: false, note: "no money" });
-    expect((await payRefund(sql, cfg, r!.id, { send: bank(1100, { transactionStatus: "Refunded" }).send })).ok).toBe(true);
+    expect(await payRefund(sql, pay, r!.id, { send: bank(1, { transactionStatus: "Declined", reason: "no money" }).send })).toEqual({ ok: false, note: "no money" });
+    expect((await payRefund(sql, pay, r!.id, { send: bank(1100, { transactionStatus: "Refunded" }).send })).ok).toBe(true);
     expect(await refundRequests(sql, { userId: uid, open: true })).toEqual([]);
   });
 
@@ -234,7 +236,7 @@ describe("payments", () => {
     await mailAfterPayment(sql, a, "https://example.test", 14); await mailAfterPayment(sql, a, "https://example.test", 14);
     const got: { to: string; subject: string; text: string }[] = [];
     expect(await sendWaitingMail(sql, async (m) => { got.push(m); })).toBe(1);
-    expect(got[0]).toMatchObject({ to: "pay@example.test", subject: "Оплату 399 ₴ отримано" });
+    expect(got[0]).toMatchObject({ to: "pay@example.test", subject: "We received your payment of ₴399" });
     expect((await sql`select body from mails where user_id = ${uid}`)[0]!.body).toBeNull();
     delete process.env.SMTP_URL; delete process.env.MAIL_FROM;
   });

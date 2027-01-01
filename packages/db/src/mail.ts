@@ -1,4 +1,6 @@
+import { DEFAULT_LOCALE, type T, money } from "@air/core";
 import type { Sql } from "./client.js";
+import { voiceOf } from "./people.js";
 
 /**
  * Letters are written to a table first and sent by the worker, so a page never waits for
@@ -7,13 +9,15 @@ import type { Sql } from "./client.js";
  */
 export type MailKind = "reset" | "receipt" | "renewal_soon" | "renewal_failed" | "stopped" | "ending_soon" | "refund" | "cv_ready";
 export interface Mail { subject: string; body: string }
-export interface Seller { name: string; code: string; address: string; email: string; telegram?: string; phone?: string }
+export interface Seller { name: string; code: string; address: string; email: string; telegram?: string; phone?: string; /** The same name and address in Latin letters, for readers of every language but Ukrainian. */ latin?: Partial<Pick<Seller, "name" | "address">> }
 
 /** Who sells. Until every line is filled in, nothing is for sale: the law and the bank both ask for it. */
 export function seller(env: Record<string, string | undefined> = process.env): Seller | null {
-  const { SELLER_NAME: name, SELLER_CODE: code, SELLER_ADDRESS: address, SUPPORT_EMAIL: email, SUPPORT_TELEGRAM: telegram, SELLER_PHONE: phone } = env;
-  return name && code && address && email ? { name, code, address, email, ...(telegram && { telegram: telegram.replace(/^@/, "") }), ...(phone && { phone }) } : null;
+  const { SELLER_NAME: name, SELLER_CODE: code, SELLER_ADDRESS: address, SUPPORT_EMAIL: email, SUPPORT_TELEGRAM: telegram, SELLER_PHONE: phone, SELLER_NAME_EN: nameEn, SELLER_ADDRESS_EN: addressEn } = env;
+  return name && code && address && email ? { name, code, address, email, ...(telegram && { telegram: telegram.replace(/^@/, "") }), ...(phone && { phone }), ...((nameEn || addressEn) && { latin: { ...(nameEn && { name: nameEn }), ...(addressEn && { address: addressEn }) } }) } : null;
 }
+/** The seller as the reader can read it. */
+export const sellerIn = (locale: string, s = seller()): Seller | null => (s && locale !== "uk" ? { ...s, ...s.latin } : s);
 export const mailOn = (env: Record<string, string | undefined> = process.env) => !!(env.SMTP_URL && env.MAIL_FROM);
 
 export async function queueMail(sql: Sql, m: Mail & { userId: string; to: string; kind: MailKind; onceKey?: string; delayMinutes?: number }): Promise<void> {
@@ -44,61 +48,71 @@ export const cleanMail = (sql: Sql) => sql`delete from mails where created_at < 
 
 // ---- The letters themselves ----
 
-const date = (d: Date) => new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", day: "numeric", month: "long", year: "numeric" }).format(d).replace(/\s*р\.$/, "");
-const sign = (s: Seller | null) => (s ? `\n\n—\nAI-рекрутер. ${s.name}, код ${s.code}, ${s.address}.\nПитання: ${s.email}${s.telegram ? `, Telegram @${s.telegram}` : ""}` : "\n\n—\nAI-рекрутер");
+/** Who the letter is for: their words and their calendar. */
+export interface Reader { t: T; tz: string }
+export const longDate = (v: Reader, d: Date, year = true) => new Intl.DateTimeFormat(v.t.tag, { timeZone: v.tz, day: "numeric", month: "long", ...(year && { year: "numeric" }) }).format(d).replace(/\s*р\.$/, "");
+const signature = (t: T, s: Seller | null) => { s = sellerIn(t.locale, s); return s ? t("\n\n—\nAI Recruiter. {name}, company no. {code}, {address}.\nQuestions: {email}{telegram}", { name: s.name, code: s.code, address: s.address, email: s.email, telegram: s.telegram ? `, Telegram @${s.telegram}` : "" }) : t("\n\n—\nAI Recruiter"); };
+
+const compose = (v: Reader, write: (t: T, date: (d: Date) => string, sum: (n: number, currency: string) => string, sign: (s: Seller | null) => string) => Mail): Mail =>
+  write(v.t, (d) => longDate(v, d), (n, c) => money(n, c, v.t.tag), (s) => signature(v.t, s));
 
 export const letters = {
-  reset: (o: { link: string; seller: Seller | null }): Mail => ({
-    subject: "Новий пароль для AI-рекрутера",
-    body: `Добрий день!\n\nХтось, сподіваємося ти, попросив новий пароль. Щоб його задати, відкрий посилання, воно працює добу й один раз:\n${o.link}\n\nЯкщо це не ти, нічого не роби: пароль лишиться той самий.${sign(o.seller)}`,
-  }),
-  receipt: (o: { app: string; plan: string; amount: number; order: string; paidAt: Date; until: Date; next: Date | null; refundDays: number | null; seller: Seller | null }): Mail => ({
-    subject: `Оплату ${o.amount} ₴ отримано`,
-    body: `Дякуємо! Оплату отримано.\n\nТариф: ${o.plan}\nСума: ${o.amount} ₴\nДата: ${date(o.paidAt)}\nНомер: ${o.order}\n\n${o.next ? `Доступ продовжиться ${date(o.next)}: тоді спишемо ще ${o.amount} ₴. За три дні нагадаємо. Вимкнути продовження можна одним дотиком: ${o.app}/app/billing` : `Доступ працює до ${date(o.until)}. Далі нічого не спишеться.`}${o.refundDays ? `\n\nНе підійшло? Протягом ${o.refundDays} днів повернемо всю суму, кнопка там само, де оплата: ${o.app}/app/billing` : ""}\n\nУмови: ${o.app}/terms\nПовернення грошей: ${o.app}/refund${sign(o.seller)}`,
-  }),
-  renewalSoon: (o: { app: string; amount: number; at: Date; card: string | null; letters: number; answers: number; seller: Seller | null }): Mail => ({
-    subject: `${date(o.at)} продовжимо підписку, ${o.amount} ₴`,
-    body: `Добрий день!\n\n${date(o.at)} спишемо ${o.amount} ₴ за наступний місяць${o.card ? ` з картки ${o.card}` : ""}.\n\nЗа цей місяць: відгуків ${o.letters}, відповідей ${o.answers}.\n\nЯкщо більше не потрібно, вимкни продовження одним дотиком: ${o.app}/app/billing${sign(o.seller)}`,
-  }),
-  renewalFailed: (o: { app: string; amount: number; until: Date | null; seller: Seller | null }): Mail => ({
-    subject: "Банк відхилив оплату підписки",
-    body: `Добрий день!\n\nБанк відхилив списання ${o.amount} ₴. Найчастіше це брак коштів або закінчений строк картки.${o.until ? ` Доступ працює до ${date(o.until)}.` : ""}\n\nWayForPay спробує ще раз наступного дня. Щоб заплатити іншою карткою: ${o.app}/app/billing${sign(o.seller)}`,
-  }),
-  stopped: (o: { app: string; until: Date | null; seller: Seller | null }): Mail => ({
-    subject: "Продовження вимкнено",
-    body: `Добрий день!\n\nПродовження вимкнено, більше нічого не спишемо.${o.until ? ` Доступ працює до ${date(o.until)}.` : ""} Далі лишаться вакансії, звіт, заявки й усі твої тексти.\n\nУвімкнути знову: ${o.app}/app/billing${sign(o.seller)}`,
-  }),
-  endingSoon: (o: { app: string; until: Date; seller: Seller | null }): Mail => ({
-    subject: `Доступ закінчиться ${date(o.until)}`,
-    body: `Добрий день!\n\nТвій доступ працює до ${date(o.until)}. Нічого не спишеться.\n\nЯкщо ще шукаєш, продовжити можна тут: ${o.app}/app/billing\nЯкщо роботу знайдено, вітаємо! Вакансії, заявки й тексти лишаються в кабінеті.${sign(o.seller)}`,
-  }),
-  refund: (o: { amount: number; seller: Seller | null }): Mail => ({
-    subject: `Повернули ${o.amount} ₴`,
-    body: `Добрий день!\n\nМи повернули ${o.amount} ₴ на картку, з якої була оплата. Банк зараховує їх за кілька днів.\n\nВакансії, звіт, заявки й твої тексти лишаються в кабінеті безкоштовно.${sign(o.seller)}`,
-  }),
-  cvReady: (o: { app: string; facts: number; seller: Seller | null }): Mail => ({
-    subject: "Резюме прочитано, перевір факти",
-    body: `Добрий день!\n\nМи прочитали твоє резюме і виписали з нього факти: ${o.facts}. Перевір, що все правда, і відкриється список вакансій, де ти підходиш і де відповідають.\n\n${o.app}/app${sign(o.seller)}`,
-  }),
+  reset: (v: Reader, o: { link: string; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("A new password for AI Recruiter"),
+    body: t("Hello!\n\nSomebody, we hope it was you, asked for a new password. To set it, open this link. It works for one day and only once:\n{link}\n\nIf it wasn’t you, do nothing: the password stays the same.{seller}", { link: o.link, seller: sign(o.seller) }),
+  })),
+  receipt: (v: Reader, o: { app: string; plan: string; amount: number; currency: string; order: string; paidAt: Date; until: Date; next: Date | null; refundDays: number | null; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("We received your payment of {amount}", { amount: sum(o.amount, o.currency) }),
+    body: t("Thank you! We received your payment.\n\nPlan: {plan}\nAmount: {amount}\nDate: {paidAt}\nNumber: {order}\n\n{until}{app}\n\nTerms: {app2}/terms\nRefunds: {app2}/refund{seller}", { plan: o.plan, amount: sum(o.amount, o.currency), paidAt: date(o.paidAt), order: o.order, until: o.next ? t("It renews on {next}: we will charge {amount} again then. We’ll remind you three days before. You can turn renewal off with one tap: {app}/app/billing", { next: date(o.next), amount: sum(o.amount, o.currency), app: o.app }) : t("You have access until {until}. Nothing will be charged after that.", { until: date(o.until) }), app: o.refundDays ? t("\n\nNot for you? Within {refundDays} days we return the full amount, the button is where you paid: {app}/app/billing", { refundDays: o.refundDays, app: o.app }) : "", app2: o.app + (t.locale === DEFAULT_LOCALE ? "" : `/${t.locale}`), seller: sign(o.seller) }),
+  })),
+  renewalSoon: (v: Reader, o: { app: string; amount: number; currency: string; at: Date; card: string | null; letters: number; answers: number; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("Your subscription renews on {at}, {amount}", { at: date(o.at), amount: sum(o.amount, o.currency) }),
+    body: t("Hello!\n\nOn {at} we will charge {amount} for the next month{card}.\n\nThis month: {letters} letters, {answers} replies.\n\nIf you don’t need it any more, turn renewal off with one tap: {app}/app/billing{seller}", { at: date(o.at), amount: sum(o.amount, o.currency), card: o.card ? t(" from card {card}", { card: o.card }) : "", letters: o.letters, answers: o.answers, app: o.app, seller: sign(o.seller) }),
+  })),
+  renewalFailed: (v: Reader, o: { app: string; amount: number; currency: string; until: Date | null; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("The bank declined your subscription payment"),
+    body: t("Hello!\n\nThe bank declined a payment of {amount}. Most often there isn’t enough money or the card has expired.{until}\n\nThe payment will be tried again over the next days. To pay with another card: {app}/app/billing{seller}", { amount: sum(o.amount, o.currency), until: o.until ? t(" You have access until {until}.", { until: date(o.until) }) : "", app: o.app, seller: sign(o.seller) }),
+  })),
+  stopped: (v: Reader, o: { app: string; until: Date | null; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("Renewal is off"),
+    body: t("Hello!\n\nRenewal is off, we won’t charge anything more.{until} After that you keep the jobs, the report, your applications and all your texts.\n\nTo turn it on again: {app}/app/billing{seller}", { until: o.until ? t(" You have access until {until}.", { until: date(o.until) }) : "", app: o.app, seller: sign(o.seller) }),
+  })),
+  endingSoon: (v: Reader, o: { app: string; until: Date; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("Your access ends on {until}", { until: date(o.until) }),
+    body: t("Hello!\n\nYour access works until {until}. Nothing will be charged.\n\nStill looking? You can extend it here: {app}/app/billing\nIf you’ve found a job, congratulations! Jobs, applications and texts stay in your account.{seller}", { until: date(o.until), app: o.app, seller: sign(o.seller) }),
+  })),
+  refund: (v: Reader, o: { amount: number; currency: string; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("We returned {amount}", { amount: sum(o.amount, o.currency) }),
+    body: t("Hello!\n\nWe returned {amount} to the card you paid with. Banks take a few days to show it.\n\nJobs, the report, applications and your texts stay in your account for free.{seller}", { amount: sum(o.amount, o.currency), seller: sign(o.seller) }),
+  })),
+  cvReady: (v: Reader, o: { app: string; facts: number; seller: Seller | null }): Mail => compose(v, (t, date, sum, sign) => ({
+    subject: t("We’ve read your CV, check the facts"),
+    body: t("Hello!\n\nWe read your CV and wrote out the facts: {facts}. Check that they are all true, and the list opens: jobs where you fit and the light is on.\n\n{app}/app{seller}", { facts: o.facts, app: o.app, seller: sign(o.seller) }),
+  })),
 };
 
 /** What to say after a payment callback was applied. Returns the letter's kind, for the log. */
 export async function mailAfterPayment(sql: Sql, a: { what: string; orderId?: string; userId?: string | null; fresh?: boolean }, app: string, refundDays: number): Promise<MailKind | null> {
   if (!a.fresh || !a.orderId || !a.userId || !mailOn()) return null;
-  const [o] = await sql`select o.*, u.email, s.next_charge_at, s.status as sub_status, (select count(*)::int from orders x where x.user_id = o.user_id and x.amount_uah > 0 and x.paid_at is not null) as paid_count
+  const [o] = await sql`select o.*, u.email, s.next_charge_at, s.status as sub_status, (select count(*)::int from orders x where x.user_id = o.user_id and x.amount > 0 and x.paid_at is not null) as paid_count
     from orders o join auth.users u on u.id = o.user_id left join subscriptions s on s.id = o.subscription_id where o.id = ${a.orderId}`;
   if (!o) return null;
-  const s = seller(), base = { userId: a.userId, to: o.email as string };
+  const s = seller(), v = await voiceOf(sql, a.userId), base = { userId: a.userId, to: o.email as string };
   if (a.what === "approved" || a.what === "renewed") {
-    await queueMail(sql, { ...base, kind: "receipt", onceKey: `receipt:${o.id}`, ...letters.receipt({
-      app, plan: o.plan === "months_3" ? "3 місяці" : "місяць", amount: o.amount_uah, order: o.id, paidAt: o.paid_at, until: o.access_until,
+    await queueMail(sql, { ...base, kind: "receipt", onceKey: `receipt:${o.id}`, ...letters.receipt(v, {
+      app, plan: o.plan === "months_3" ? v.t("3 months") : v.t("a month"), amount: o.amount, currency: o.currency, order: o.id, paidAt: o.paid_at, until: o.access_until,
       next: o.sub_status === "active" ? o.next_charge_at : null, refundDays: o.paid_count <= 1 ? refundDays : null, seller: s }) });
     return "receipt";
   }
   if (a.what === "renewal_declined") {
     const [u] = await sql`select max(access_until) as until from orders where user_id = ${a.userId} and status = 'approved'`;
-    await queueMail(sql, { ...base, kind: "renewal_failed", onceKey: `failed:${o.id}`, ...letters.renewalFailed({ app, amount: o.amount_uah, until: u?.until ?? null, seller: s }) });
+    await queueMail(sql, { ...base, kind: "renewal_failed", onceKey: `failed:${o.id}`, ...letters.renewalFailed(v, { app, amount: o.amount, currency: o.currency, until: u?.until ?? null, seller: s }) });
     return "renewal_failed";
+  }
+  // Paddle agreed to a refund hours after we asked for it: this is when the person hears about it.
+  if (a.what === "refunded" && o.provider === "paddle") {
+    await queueMail(sql, { ...base, kind: "refund", onceKey: `refund:${o.id}`, ...letters.refund(v, { amount: o.refunded ?? o.amount, currency: o.currency, seller: s }) });
+    return "refund";
   }
   return null;
 }

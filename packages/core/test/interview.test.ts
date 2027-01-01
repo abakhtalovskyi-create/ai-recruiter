@@ -1,10 +1,5 @@
 import { expect, it } from "vitest";
-import { type Job, type ProofProfile, interviewPrep, plural } from "../src/index.js";
-
-it("counts in Ukrainian", () => {
-  const f = (n: number) => plural(n, "вакансія", "вакансії", "вакансій");
-  expect([1, 2, 5, 11, 12, 21, 22, 111, 0].map(f)).toEqual(["вакансія", "вакансії", "вакансій", "вакансій", "вакансій", "вакансія", "вакансії", "вакансій", "вакансій"]);
-});
+import { type Job, type ProofProfile, interviewPrep, translator } from "../src/index.js";
 
 it("prepares an interview from confirmed facts only", () => {
   const p: ProofProfile = {
@@ -17,7 +12,7 @@ it("prepares an interview from confirmed facts only", () => {
   };
   const job: Job = { id: "x", source: "djinni", board: "djinni", externalId: "1", company: "A", title: "Python Developer", url: "u", locations: [], workplace: "unknown",
     description: "Requirements: Python, Docker, Kubernetes." };
-  const r = interviewPrep(p, job);
+  const r = interviewPrep(translator("uk"), p, job);
   expect(r.strong).toEqual([{ skill: "Python", facts: [p.facts[0]!.text] }]);
   expect(r.prepare).toEqual(["Docker"]);
   expect(r.gaps).toEqual(["Kubernetes"]);

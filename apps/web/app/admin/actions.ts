@@ -2,13 +2,15 @@
 import { redirect } from "next/navigation";
 import { CvExtraction } from "@air/core";
 import {
-  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, letters, listUsers, logAdmin, mailOn, payRefund, queueMail, requestTask, retryCv, saveQuery, seller, setBlocked, stopForDeletion,
+  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, letters, listUsers, logAdmin, mailOn, payRefund, queueMail, requestTask, retryCv, saveQuery, seller, setBlocked, stopForDeletion, voiceOf,
 } from "@air/db";
 import type { Found } from "@/components/shell";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { wfpConfig } from "@/lib/pay";
+import { payConfig } from "@/lib/pay";
 import { removeCvs } from "@/lib/storage";
+import { getT } from "@/lib/i18n";
+import { makeW } from "@/lib/t";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -25,9 +27,9 @@ export async function resetLink(_: string | null, form: FormData): Promise<strin
   const { admin, user } = await target(form);
   // Otherwise one admin could take over another's account.
   if (user.isAdmin && user.id !== admin.id) return null;
-  const token = await createReset(sql, user.id);
+  const token = await createReset(sql, user.id), v = await voiceOf(sql, user.id);
   await logAdmin(sql, admin.id, "reset_link", user.id);
-  return `${process.env.APP_URL ?? ""}/reset?token=${token}`;
+  return `${process.env.APP_URL ?? ""}${makeW(v.t, v.tz).to(`/reset?token=${token}`)}`;
 }
 
 export async function gift(form: FormData): Promise<void> {
@@ -42,14 +44,14 @@ export async function gift(form: FormData): Promise<void> {
 
 /** Sends the money back through the bank and tells the person. */
 export async function refund(form: FormData): Promise<void> {
-  const admin = await requireAdmin(), cfg = wfpConfig();
-  if (!cfg) redirect("/admin/payments?error=WayForPay");
+  const admin = await requireAdmin(), cfg = payConfig();
   const r = await payRefund(sql, cfg, Math.trunc(Number(str(form, "request"))));
   if (!r.ok) redirect(`/admin/payments?error=${encodeURIComponent(r.note ?? "")}`);
   const u = r.userId ? await getAccount(sql, r.userId) : undefined;
-  if (u && mailOn()) await queueMail(sql, { userId: u.id, to: u.email, kind: "refund", onceKey: `refund:${str(form, "request")}`, ...letters.refund({ amount: r.amount ?? 0, seller: seller() }) });
+  // Paddle checks a refund itself first; the letter goes when it says yes.
+  if (u && !r.sent && mailOn()) await queueMail(sql, { userId: u.id, to: u.email, kind: "refund", onceKey: `refund:${str(form, "request")}`, ...letters.refund(await voiceOf(sql, u.id), { amount: r.amount ?? 0, currency: r.currency ?? "USD", seller: seller() }) });
   await logAdmin(sql, admin.id, "refund", r.userId ?? undefined);
-  redirect("/admin/payments?done=refund");
+  redirect(`/admin/payments?done=${r.sent ? "sent" : "refund"}`);
 }
 
 export async function block(form: FormData): Promise<void> {
@@ -65,7 +67,7 @@ export async function removeUser(form: FormData): Promise<void> {
   const { admin, user, path } = await target(form);
   if (user.isAdmin || str(form, "confirm").trim().toLowerCase() !== user.email.toLowerCase()) redirect(`${path}?error=confirm_email`);
   // Before the data goes: otherwise the bank would keep charging somebody who no longer has an account.
-  await stopForDeletion(sql, wfpConfig(), user.id);
+  await stopForDeletion(sql, payConfig(), user.id);
   await removeCvs(await deleteUserData(sql, user.id));
   await deleteLogin(sql, user.id);
   await logAdmin(sql, admin.id, "delete_user", user.id);
@@ -102,12 +104,13 @@ export async function retryAll(): Promise<void> {
 }
 
 export async function findPeople(q: string): Promise<Found[]> {
+  const t = await getT();
   await requireAdmin();
   const { rows } = await listUsers(sql, { q: String(q).slice(0, 80), size: 8 });
-  return rows.map((u) => ({ href: `/admin/users/${u.id}`, title: u.email, note: u.headline ?? "без резюме", kind: "Людина" }));
+  return rows.map((u) => ({ href: `/admin/users/${u.id}`, title: u.email, note: u.headline ?? t("no CV"), kind: t("Person") }));
 }
 
-const TASKS: TaskKind[] = ["crawl_djinni", "enrich_djinni", "crawl_jooble"];
+const TASKS: TaskKind[] = ["crawl_djinni", "enrich_djinni", "crawl_jooble", "crawl_boards"];
 
 export async function runTask(form: FormData): Promise<void> {
   const admin = await requireAdmin();

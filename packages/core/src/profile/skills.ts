@@ -68,7 +68,7 @@ export const SKILLS: Record<string, string[]> = {
   powerbi: ["power bi", "powerbi"],
   looker: ["looker"],
   excel: ["excel"],
-  ab_testing: ["a/b testing", "ab testing", "experimentation"],
+  ab_testing: ["a/b testing", "ab testing", "a/b tests", "split testing", "experimentation platform", "growth experiments"],
   security: ["security", "appsec"],
   testing: ["unit testing", "unit tests", "tdd", "jest", "pytest", "cypress", "playwright"],
   // Testing
@@ -203,6 +203,9 @@ export const SKILLS: Record<string, string[]> = {
   odoo: ["odoo"],
 };
 
+/** Short names that mean something else just as often: GTM is also "go to market". They count only next to words of the same trade. */
+const NEEDS: Record<string, RegExp> = { gtm: /tag manager|google analytics|\bga4\b|google ads|looker studio/i };
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Short, ambiguous aliases ("go", "ts", "js", "ml") only count when written in a skills-like context.
@@ -220,7 +223,7 @@ export function extractSkills(text: string): string[] {
   const t = normalise(text);
   const found = new Set<string>();
   for (const { key, re, ambiguous, alias } of PATTERNS) {
-    if (found.has(key) || !t.includes(alias)) continue; // the plain search first: it is many times faster
+    if (found.has(key) || !t.includes(alias) || (NEEDS[key] && !NEEDS[key].test(t))) continue; // the plain search first: it is many times faster
     if (!ambiguous) {
       if (re.test(t)) found.add(key);
       continue;

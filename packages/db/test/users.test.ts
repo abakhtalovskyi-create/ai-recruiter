@@ -209,7 +209,7 @@ describe("admin", () => {
     await giftAccess(sql, u.id, 10, now);
     await giftAccess(sql, u.id, 5, new Date(now.getTime() + 1000));
     expect(Math.round(((await accessUntil(sql, u.id))!.getTime() - now.getTime()) / 86_400_000)).toBe(15);
-    expect(await overview(sql)).toMatchObject({ revenue30d: 0, paying: 0 });
+    expect(await overview(sql)).toMatchObject({ revenue30d: {}, paying: 0 });
     expect((await listOrders(sql, { userId: u.id })).map((o) => o.plan)).toEqual(["gift", "gift"]);
   });
 

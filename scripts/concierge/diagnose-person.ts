@@ -2,10 +2,10 @@
  * Concierge diagnostic for one real person.
  *   pnpm tsx scripts/concierge/diagnose-person.ts <extraction.json> <prefs.json> [jobs.json] > report.md
  * extraction.json: CvExtraction (from extractCv(), or filled by hand from the CV).
- * prefs.json: { "name": "...", "workplaces": ["remote"], "workAuthorization": ["UA"] }
+ * prefs.json: { "name": "...", "workplaces": ["remote"], "workAuthorization": ["UA"], "locale": "uk" }
  */
 import { readFileSync } from "node:fs";
-import { CvExtraction, checkLines, personReport, toProfile, type Job } from "../../packages/core/src/index.js";
+import { CvExtraction, checkLines, isLocale, personReport, toProfile, translator, type Job } from "../../packages/core/src/index.js";
 
 const [xPath, prefsPath, jobsPath = "/tmp/ua-jobs.json"] = process.argv.slice(2);
 if (!xPath || !prefsPath) throw new Error("usage: diagnose-person.ts <extraction.json> <prefs.json> [jobs.json]");
@@ -21,5 +21,5 @@ profile.facts = profile.facts.map((f) => ({ ...f, confirmed: true }));
 const ledger = checkLines(profile, profile.facts.map((f) => ({ text: f.text, factIds: [f.id] })));
 if (ledger.length) console.error("fact ledger issues:", ledger);
 
-const { markdown } = personReport(profile, jobs, { now, name: prefs.name, questions: x.gaps_to_ask });
+const { markdown } = personReport(translator(isLocale(prefs.locale) ? prefs.locale : "en"), profile, jobs, { now, name: prefs.name, questions: x.gaps_to_ask });
 console.log(markdown);

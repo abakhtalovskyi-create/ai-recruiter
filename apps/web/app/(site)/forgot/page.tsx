@@ -4,16 +4,20 @@ import { mailOn } from "@air/db";
 import { Forgot } from "@/components/gate";
 import { Doorstep } from "@/components/landing";
 import { Reach, support } from "@/components/offer";
+import { msg } from "@air/core/src/i18n/t";
+import { rich } from "@/lib/rich";
+import { getT } from "@/lib/i18n";
 
-export const metadata: Metadata = { title: "Забутий пароль", robots: { index: false } };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getT())("Forgotten password"), robots: { index: false } });
 
 export default async function ForgotPage() {
+  const t = await getT();
   return (
     <main className="gate"><section>
-      <h1>Забули пароль?</h1>
-      {mailOn() ? <><p className="muted">Надішлемо посилання, за яким можна задати новий.</p><Forgot /></>
-        : <p>{support().any ? <>Напиши на <Reach /> з пошти, на яку зареєстровано акаунт, і ми надішлемо посилання для нового пароля.</> : "Відновлення пароля листом ще не підключено."}</p>}
-      <p><Link href="/login">До входу</Link></p>
-    </section><Doorstep note="Ключ загубився? Буває. Зробимо новий" /></main>
+      <h1>{t("Forgot your password?")}</h1>
+      {mailOn() ? <><p className="muted">{t("We’ll send a link to set a new one.")}</p><Forgot /></>
+        : <p>{support().any ? <>{rich(t, "Write to {reach} from the email your account is on, and we’ll send a link for a new password.", { reach: <Reach /> })}</> : t("Getting a password back by email is not set up yet.")}</p>}
+      <p><Link href={t.to("/login")}>{t("Back to log in")}</Link></p>
+    </section><Doorstep note={t("Lost the key? It happens. We’ll make a new one")} /></main>
   );
 }

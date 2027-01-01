@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { type Job, type ProofProfile, levelSection, levelView } from "../src/index.js";
+import { type Job, type ProofProfile, levelSection, levelView, translator } from "../src/index.js";
 
 const now = new Date("2026-12-25T00:00:00Z");
 const p: ProofProfile = { userId: "u", targetRoles: ["Python Developer"], seniority: "mid", yearsExperience: 5, skills: [], facts: [], locations: [], workplaces: ["remote"], workAuthorization: ["UA"] };
@@ -13,11 +13,11 @@ it("counts jobs by level and spots a realistic step up", () => {
   const v = levelView(p, jobs, now);
   expect(v.byLevel).toEqual([{ level: "mid", jobs: 2, medianYears: 3 }, { level: "senior", jobs: 4, medianYears: 4 }]);
   expect(v.stretch).toEqual({ level: "senior", jobs: 4, medianYears: 4 });
-  expect(levelSection(v).join("\n")).toMatch(/проходиш на senior/);
+  expect(levelSection(translator("uk"), v).join("\n")).toMatch(/проходиш на senior/);
 });
 
 it("names the years gap when most jobs are a level up", () => {
   const jobs = [j(1, "Middle Python Developer", 3), ...[3, 4, 5, 6].map((i) => j(i, "Senior Python Developer", 6))];
-  const text = levelSection(levelView({ ...p, yearsExperience: 4 }, jobs, now)).join("\n");
+  const text = levelSection(translator("uk"), levelView({ ...p, yearsExperience: 4 }, jobs, now)).join("\n");
   expect(text).toMatch(/бракує близько 2 р/);
 });

@@ -40,7 +40,7 @@ Rules:
 - Every fact keeps its numbers exactly as written and quotes its source line verbatim.
 - A skill gets evidence_fact_ids only when a fact shows it in use; a bare "Skills:" list gives a skill with no evidence.
 - Use these canonical skill keys where they fit: ${Object.keys(SKILLS).join(", ")}.
-- The CV may be in Ukrainian, Russian or English; write extracted text in the CV's language.`;
+- The CV may be in any language; write extracted text and the questions in the CV's language.`;
 
 const WORKPLACES: Workplace[] = ["remote", "hybrid", "onsite"];
 

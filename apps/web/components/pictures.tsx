@@ -1,11 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import { REPLY_TEXT, type ReplyLevel, TIER_ORDER } from "@air/core/src/verdict";
-import { plural } from "@air/core/src/text";
+import { LIGHT_NAME, type ReplyLevel, TIER_ORDER } from "@air/core/src/verdict";
 import { jobHref } from "@/lib/href";
 import type { Row } from "@/lib/rows";
 import { type Dot, Dots, type Mark, type Picture } from "./dots";
+import { rich } from "@/lib/rich";
+import { useT } from "@/components/i18n";
 
 type Look = (id: string) => Omit<Dot, "id" | "x" | "y" | "r"> & { r?: number };
 /** A vacancy is a window. */
@@ -47,6 +48,7 @@ export function blocks(groups: { key: string; ids: string[]; name: string; look:
 
 /** Every vacancy of the person in one strip, the readiest to answer first. */
 export function MyField({ rows }: { rows: Row[] }) {
+  const t = useT();
   const router = useRouter(), [on, setOn] = useState<string | null>(null);
   const line = useMemo(() => [...rows].sort((a, b) => b.level - a.level || TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier)), [rows]);
   const draw = useCallback((w: number): Picture => {
@@ -57,22 +59,23 @@ export function MyField({ rows }: { rows: Row[] }) {
   const n = (l: ReplyLevel) => rows.filter((r) => r.level === l).length;
   return (
     <div className="strip house">
-      <Dots draw={draw} scatter={60} minHeight={24} active={on} onHover={hover} onPick={(id) => router.push(jobHref(id))} label={([3, 2, 1, 0] as ReplyLevel[]).filter(n).map((l) => `${REPLY_TEXT[l]}: ${n(l)}`).join(". ")} />
-      <p className="small">{cur ? <><b>{cur.title}</b>, {cur.company}. {cur.line}</> : <>Кожне вікно це вакансія. {n(3) > 0 ? <>Світло з людьми горить у {n(3)}: там активно відповідають.</> : "Яскравих вікон серед них зараз немає."}</>}</p>
+      <Dots draw={draw} scatter={60} minHeight={24} active={on} onHover={hover} onPick={(id) => router.push(jobHref(id))} label={([3, 2, 1, 0] as ReplyLevel[]).filter(n).map((l) => `${t(LIGHT_NAME[l])}: ${n(l)}`).join(". ")} />
+      <p className="small">{cur ? <><b>{cur.title}</b>, {cur.company}. {cur.line}</> : <>{rich(t, "Every window is a job. {n}", { n: n(3) > 0 ? <>{t("{n} of them are lit, with people inside: knock there first.", { n: n(3) })}</> : t("None of them is lit brightly right now.") })}</>}</p>
     </div>
   );
 }
 
-export interface MarketData { /** Vacancies for other jobs altogether: a number is enough, their dots would drown the rest. */ other: number; groups: { key: string; name: string; ids: string[] }[]; /** How readily they answer, for the vacancies that fit or could. */ level: Record<string, ReplyLevel>; ifs: { label: string; ids: string[] }[] }
+export interface MarketData { /** Vacancies for other jobs altogether: a number is enough, their dots would drown the rest. */ other: number; /** The right title, but in countries where the person may not work. */ abroad: number; groups: { key: string; name: string; ids: string[] }[]; /** How readily they answer, for the vacancies that fit or could. */ level: Record<string, ReplyLevel>; ifs: { label: string; ids: string[] }[] }
 
 /** The whole market sorted by what stands between it and the person; the buttons move dots over. */
 export function Market({ d, title }: { d: MarketData; title: string }) {
+  const t = useT();
   const [on, setOn] = useState<string[]>([]);
   const extra = useMemo(() => new Set(d.ifs.filter((x) => on.includes(x.label)).flatMap((x) => x.ids)), [d, on]);
   const fit = d.groups[0]!, n = fit.ids.length + extra.size;
   const draw = useMemo(() => {
     const inside = [...fit.ids, ...extra].sort((a, b) => (d.level[b] ?? 0) - (d.level[a] ?? 0)), groups = [
-      { key: "fit", ids: inside, name: "підходять, хоч частково", look: (id: string) => lit(d.level[id] ?? 0) },
+      { key: "fit", ids: inside, name: t("fit, at least partly"), look: (id: string) => lit(d.level[id] ?? 0) },
       ...d.groups.slice(1).map((g) => ({ key: g.key, ids: g.ids.filter((id) => !extra.has(id)), name: g.name, look: () => ({ light: 1 as const, r: 0.3 }) })),
     ];
     return blocks(groups, 28, 104, 5, 12);
@@ -80,11 +83,12 @@ export function Market({ d, title }: { d: MarketData; title: string }) {
   return (
     <section className="scene">
       <h1>{title}</h1>
-      <p className="mine-sub">Яскраві вікна активно відповідають, темні рідко, жалюзі означають, що даних ще немає. Решту розкладено за тим, що заважає. {d.ifs.length > 0 && "Увімкни зміну і подивись, скільки засвітиться."}</p>
-      {d.ifs.length > 0 && <div className="ifs" role="group" aria-label="Що буде, якщо змінити">{d.ifs.map((x) => <button key={x.label} aria-pressed={on.includes(x.label)} onClick={() => setOn(on.includes(x.label) ? on.filter((y) => y !== x.label) : [...on, x.label])}>{x.label}: +{x.ids.length}</button>)}</div>}
-      <p aria-live="polite" className="vh">Підходять {n} {plural(n, "вакансія", "вакансії", "вакансій")}</p>
+      <p className="mine-sub">{t("Lit windows are worth a knock, dark ones rarely are, and blinds mean there is no data yet. The rest are sorted by what stands in the way. {ifs}", { ifs: d.ifs.length > 0 && t("Switch a change on and see how many light up.") })}</p>
+      {d.ifs.length > 0 && <div className="ifs" role="group" aria-label={t("What if you change")}>{d.ifs.map((x) => <button key={x.label} aria-pressed={on.includes(x.label)} onClick={() => setOn(on.includes(x.label) ? on.filter((y) => y !== x.label) : [...on, x.label])}>{x.label}: +{x.ids.length}</button>)}</div>}
+      <p aria-live="polite" className="vh">{t("{n, plural, one{# job fits} other{# jobs fit}}", { n })}</p>
       <div style={{ marginTop: 20 }}><Dots draw={draw} scatter={240} minHeight={280} label={d.groups.map((g) => `${g.name}: ${g.ids.length}`).join(". ")} /></div>
-      {d.other > 0 && <p className="small" style={{ margin: "14px 0 0" }}>Ще {d.other.toLocaleString("uk-UA")} {plural(d.other, "вакансія", "вакансії", "вакансій")} на зовсім інші посади, тут їх немає.</p>}
+      {d.abroad > 0 && <p className="small" style={{ margin: "14px 0 0" }}>{t("{n, plural, one{# more job is} other{# more jobs are}} open only to people who may work in other countries.", { n: d.abroad })}</p>}
+      {d.other > 0 && <p className="small" style={{ margin: "14px 0 0" }}>{t("Another {UA} {other, plural, one{job is} other{jobs are}} for quite different roles, they are not here.", { UA: new Intl.NumberFormat(t.tag).format(d.other), other: d.other })}</p>}
     </section>
   );
 }

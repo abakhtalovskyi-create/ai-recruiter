@@ -1,15 +1,16 @@
+import { msg } from "../i18n/t.js";
 import { normalise } from "../text.js";
 import type { Job } from "../types.js";
 import { seniorityFromTitle } from "../profile/seniority.js";
 
 /** Why a person said "not for me". Short codes so they fit Telegram callback data. */
 export const SKIP_REASONS = {
-  role: "Не та роль",
-  level: "Не мій рівень",
-  company: "Не ця компанія",
-  format: "Формат або місто",
-  salary: "Мала зарплата",
-  other: "Інше",
+  role: msg("Wrong role"),
+  level: msg("Not my level"),
+  company: msg("Not this company"),
+  format: msg("Format or place"),
+  salary: msg("Pay is too low"),
+  other: msg("Something else"),
 } as const;
 export type SkipReason = keyof typeof SKIP_REASONS;
 
