@@ -25,9 +25,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   const fine = active.filter((s) => s.t.length < 34 && (s.by === "fresh" ? (s.d ?? 99) <= 7 : (s.a ?? 0) > 3 && s.a! < 60 && (s.p ?? 99) <= 7) && !/батальйон|бригад|бпла|fpv/i.test(`${s.t} ${s.c}`)), examples: Spot[] = [];
   // The first one is shown in full, so it must have nothing odd about it.
   let sample: Verdict | null = null;
-  for (const s of fine.slice(0, 12)) { const v = await sampleCheck(s.id); if (v && !v.facts.some((f) => f.good === false)) { sample = v; break; } }
-  for (const s of fine) if (examples.length < 2 && s.id !== sample?.id && !examples.some((x) => x.g === s.g)) examples.push(s);
-  const rated = (await currentJobs()).filter((j) => lightBy(j) === "replies").map((j) => replyLevel(j)).filter((l) => l > 0), known = rated.length, rare = rated.filter((l) => l === 1).length;
+  // Somebody in Spain learns more from a job they could take from home than from an office in another country.
+  const all = new Map((await currentJobs()).map((j) => [j.id, j])), home = m.place === "world" || m.place === "UA" ? fine : [...fine.filter((s) => s.by === "fresh"), ...fine];
+  const rich1 = fine.filter((s) => s.by === "replies" && all.get(s.id)?.workplace === "remote");
+  for (const s of [...rich1.slice(0, 12), ...fine.slice(0, 12)]) { const v = await sampleCheck(s.id); if (v && !v.facts.some((f) => f.good === false)) { sample = v; break; } }
+  for (const s of home) if (examples.length < 2 && s.id !== sample?.id && !examples.some((x) => x.g === s.g)) examples.push(s);
+  const rated = [...all.values()].filter((j) => lightBy(j) === "replies").map((j) => replyLevel(j)).filter((l) => l > 0), known = rated.length, rare = rated.filter((l) => l === 1).length;
   const winter = snowing(me.country);
   return (
     <main>
@@ -81,6 +84,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             {o.renews && <Notice q={t("Will you charge me without warning?")}><p>{t("No. The free part never asks for a card. If you take the monthly subscription, a reminder comes three days before every charge, and one tap turns it off. Three months is one payment that doesn’t renew.")}</p></Notice>}
             {o.open && <Notice q={t("And if it isn’t for me?")}><p>{rich(t, "Within {REFUND_DAYS} days of the first payment we return the full amount, no explanations needed. <a>Refund terms</a>", { REFUND_DAYS, a: (c) => <Link href={t.to("/refund")}>{c}</Link> })}</p></Notice>}
             <Notice q={t("Who will see my CV?")}><p>{rich(t, "Employers don’t see it, and we don’t sell data. The text is read by an AI model, Claude, to write out your experience. <a>Who sees what</a>", { a: (c) => <Link href={t.to("/privacy")}>{c}</Link> })}</p></Notice>
+            {m.most.length > 2 && <Notice q={t("Which countries do you cover?")}><p>{t("All of them, one street for everybody. Most jobs right now are in these countries: {list}. Jobs open to the whole world are shown to everyone. You say where you may work, and the rest doesn’t get in the way.", { list: m.most.join(", ") })}</p></Notice>}
+            <Notice q={t("My CV isn’t in English. Is that all right?")}><p>{t("Yes, any language will do. The letter is written in the language of the job, and every sentence still stands on a line from your CV.")}</p></Notice>
             <Notice q={t("What if I’m not a developer?")}><p>{t("It works for anyone who works at a computer: testing, design, analytics, marketing, management, support, sales. Developers have the biggest house on the street and some fields have only a small one so far, and we don’t hide that.")}</p></Notice>
           </div>
         </div>

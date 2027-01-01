@@ -26,7 +26,7 @@ export function rankJobs(p: ProofProfile, jobs: Job[], opts: { now: Date; prefs?
   for (const job of jobs) {
     const adj = opts.prefs ? preferenceAdjust(opts.prefs, job) : 0;
     if (adj === null) continue;
-    const m = match(p, job);
+    const m = match(p, job, { quick: true });
     if (!m.eligible) continue;
     const ghost = ghostScore(job, { now: opts.now });
     if (ghost.band === "high") continue;

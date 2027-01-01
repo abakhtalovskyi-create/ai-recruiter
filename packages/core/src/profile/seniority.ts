@@ -8,7 +8,7 @@ const RULES: [RegExp, Seniority][] = [
   [/\bstaff\b/i, "staff"],
   [/\b(lead|tech lead)\b/i, "lead"],
   [/\b(senior|sr\.?)\b|\biii\b|\b3\b$/i, "senior"],
-  [/\b(junior|jr\.?|entry[- ]level|graduate|new grad)\b|\bi\b$/i, "junior"],
+  [/\b(junior|jr\.?|entry[- ]level|graduate|new grad)\b|^associate (?!director|partner|principal|general)|\bi\b$/i, "junior"],
   [/\b(mid[- ]?level|middle|intermediate)\b|\bii\b|\b2\b$/i, "mid"],
 ];
 

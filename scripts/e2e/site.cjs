@@ -97,7 +97,7 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   await press(p, L("Edit", "Редагувати")); await p.getByLabel(L("Letter text", "Текст відгуку")).fill("Добрий день! Це мій власний текст відгуку для перевірки."); await p.waitForTimeout(1500); await p.reload();
   check(/мій власний текст/.test(await p.getByLabel(L("Letter text", "Текст відгуку")).inputValue()), "the edited letter was lost");
   await press(p, L("I’ve sent it", "Заявку надіслано")); await toast(p, /./); await p.locator(".toast").getByRole("button", { name: L("Undo", "Повернути") }).click(); await p.getByRole("button", { name: L("I’ve sent it", "Заявку надіслано") }).waitFor();
-  await press(p, L("I’ve sent it", "Заявку надіслано")); await p.getByText(L("In a week we’ll tell you", "За тиждень підкажемо")).waitFor(); await look(p, "19-sent");
+  await press(p, L("I’ve sent it", "Заявку надіслано")); await p.getByRole("link", { name: L("To applications", "До заявок") }).waitFor(); await look(p, "19-sent");
   await go(p, "/app/applications", "20-board");
   await p.locator(".app-card select").first().selectOption("interview"); await toast(p, /./); await p.locator(".col", { hasText: L("Interview", "Інтерв’ю") }).locator(".app-card").waitFor();
   await p.locator(".app-card h3 button").first().click(); await p.getByLabel(L("Notes", "Нотатки")).fill("Дзвінок у четвер"); await p.getByText(L("Saved", "Збережено")).waitFor(); await look(p, "21-card");

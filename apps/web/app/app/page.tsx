@@ -40,7 +40,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       return (
         <div className="page">{flash}
           <div className="head"><div><h1>{t("While we’re reading, tell us what you’re looking for")}</h1></div></div>
-          <div className="read"><Reading text={last.text} spans={spans} since={last.at.toISOString()} names={names} /><Prefs v={prefValues(p!, last.text, (await here()).country)} lists={prefLists(t)} auto /></div>
+          <div className="read"><Reading text={last.text} spans={spans} since={last.at.toISOString()} names={names} /><Prefs v={prefValues(p!, last.text, (await here()).country, t.tag.slice(0, 2))} lists={prefLists(t)} auto /></div>
         </div>
       );
     }

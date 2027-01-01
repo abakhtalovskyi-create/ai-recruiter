@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 import { SKILLS } from "../profile/skills.js";
+import { SPEECHES } from "../profile/speech.js";
 import type { Fact, ProofProfile, Seniority, Skill, Workplace } from "../types.js";
 
 /**
@@ -13,6 +14,7 @@ export const CvExtraction = z.object({
   years_experience: z.number().nullable().describe("Total years of professional experience in this field, computed from dates in the CV; null if dates are missing"),
   target_roles: z.array(z.string()).describe("Job titles this person would search for, from their CV's stated objective or recent roles"),
   english_level: z.enum(["A1", "A2", "B1", "B2", "C1", "C2", "unknown"]),
+  languages: z.array(z.string()).optional().describe("ISO 639-1 codes of the languages other than English that the CV says the person speaks at a working level, e.g. ['uk', 'de']; the language the CV is written in counts"),
   locations: z.array(z.string()).describe("City/country the CV says they live in or are willing to work in"),
   skills: z.array(
     z.object({
@@ -44,6 +46,9 @@ Rules:
 
 const WORKPLACES: Workplace[] = ["remote", "hybrid", "onsite"];
 
+/** Only the ones we can use; nothing named means we do not know. */
+const readLanguages = (l?: string[]): string[] | undefined => { const on = SPEECHES.filter((s) => l?.some((x) => x.toLowerCase().slice(0, 2) === s)); return on.length ? on : undefined; };
+
 /** Maps the model's extraction to our profile. Facts start unconfirmed: the person confirms them. */
 export function toProfile(userId: string, x: CvExtraction, prefs: { workplaces?: Workplace[]; workAuthorization: string[]; salaryFloor?: ProofProfile["salaryFloor"] }): ProofProfile {
   const facts: Fact[] = x.facts.map((f) => ({ id: f.id, kind: f.kind, text: f.text, evidence: [{ type: "cv", ref: f.source_quote }], confirmed: false }));
@@ -56,6 +61,7 @@ export function toProfile(userId: string, x: CvExtraction, prefs: { workplaces?:
     seniority: x.seniority === "unknown" ? undefined : (x.seniority as Seniority),
     yearsExperience: x.years_experience ?? undefined,
     englishLevel: x.english_level === "unknown" ? undefined : x.english_level,
+    languages: readLanguages(x.languages),
     skills,
     facts,
     locations: x.locations,

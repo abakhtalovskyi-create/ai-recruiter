@@ -87,10 +87,16 @@ export function format(message: string, args: Args, tag: string): string {
 /** "Log in##title" and "Log in" are the same in English and two words elsewhere. */
 const CONTEXT = /##\w+$/;
 
+/** In the US and Canada a CV is a resume, and some words lose a letter. The date turns round too: "January 2". */
+const US: [RegExp, string][] = [[/(^|[.!?]\s+|\n)CV(s?)\b/g, "$1Resume$2"], [/\bCV(s?)\b/g, "resume$1"], [/\b(optimi|recogni|organi)s(e|ed|es|ing|ation)\b/gi, "$1z$2"], [/\bcancell(ed|ing)\b/gi, "cancel$1"], [/\blabour\b/gi, "labor"]];
+const AMERICAN = new Map<string, string>();
+const american = (s: string) => AMERICAN.get(s) ?? AMERICAN.set(s, US.reduce((x, [re, to]) => x.replace(re, to), s)).get(s)!;
+export const speaksAmerican = (locale: Locale, country?: string | null): boolean => locale === "en" && (country === "US" || country === "CA");
+
 /** t() from a catalogue; the browser gets only its own language this way. */
-export function makeT(locale: Locale, messages: Messages): T {
-  const { tag } = LOCALES[locale];
-  return Object.assign((m: string, args: Args = {}) => format(messages[m] ?? m.replace(CONTEXT, ""), args, tag), { locale, tag });
+export function makeT(locale: Locale, messages: Messages, country?: string | null): T {
+  const us = speaksAmerican(locale, country), tag = us ? "en-US" : LOCALES[locale].tag;
+  return Object.assign((m: string, args: Args = {}) => { const s = messages[m] ?? m.replace(CONTEXT, ""); return format(us ? american(s) : s, args, tag); }, { locale, tag });
 }
 
 /** The best language we have for an Accept-Language header, or undefined when none fits. */

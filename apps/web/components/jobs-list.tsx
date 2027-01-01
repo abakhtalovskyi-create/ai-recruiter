@@ -100,8 +100,8 @@ export function JobsFrame({ rows, children }: { rows: Row[]; children: React.Rea
               {part.map((r) => (
                 <Link key={r.id} data-id={r.id} href={jobHref(r.id) + qs} scroll={false} onClick={() => { if (!open) { at.current = scrollY; came.current = true; } }} className={`vac ${r.id === first ? "first" : ""}`} aria-current={r.id === open ? "true" : undefined}>
                   <ReplyMark level={r.level} by={r.by} />
-                  <h3>{r.title}</h3><span className="pay">{r.pay}</span>
-                  <small>{r.company}, {r.where}</small>
+                  <h3>{r.title}</h3>
+                  <small>{r.company}, {r.where}</small>{r.pay && <span className="pay">{r.pay}</span>}
                   <small><b>{r.line}</b>. {r.fit} {r.age < 1 && <span className="fresh">{t("new")}</span>}{r.sent && <span className="fresh">{t("sent")}</span>}</small>
                 </Link>
               ))}

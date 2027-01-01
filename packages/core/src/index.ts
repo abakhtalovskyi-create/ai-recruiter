@@ -10,6 +10,7 @@ export * from "./profile/asks.js";
 export * from "./profile/digital.js";
 export * from "./score/fits.js";
 export * from "./profile/seniority.js";
+export * from "./profile/speech.js";
 export * from "./profile/ledger.js";
 export * from "./score/ghost.js";
 export * from "./score/match.js";

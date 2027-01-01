@@ -26,15 +26,15 @@ export async function saveProfile(sql: Sql, p: ProofProfile, opts: { cvUploadId?
   await sql.begin(async (tx) => {
     await tx`
       insert into profiles (user_id, headline, target_roles, seniority, years_experience, locations, workplaces,
-        work_authorization, salary_floor, salary_currency, english_level, updated_at)
+        work_authorization, salary_floor, salary_currency, english_level, languages, updated_at)
       values (${p.userId}, ${p.headline ?? null}, ${p.targetRoles}, ${p.seniority ?? null}, ${p.yearsExperience ?? null},
         ${p.locations}, ${p.workplaces}, ${p.workAuthorization}, ${p.salaryFloor?.amount ?? null},
-        ${p.salaryFloor?.currency ?? null}, ${p.englishLevel ?? null}, now())
+        ${p.salaryFloor?.currency ?? null}, ${p.englishLevel ?? null}, ${p.languages ?? null}, now())
       on conflict (user_id) do update set
         headline = excluded.headline, target_roles = excluded.target_roles, seniority = excluded.seniority,
         years_experience = excluded.years_experience, locations = excluded.locations, workplaces = excluded.workplaces,
         work_authorization = excluded.work_authorization, salary_floor = excluded.salary_floor,
-        salary_currency = excluded.salary_currency, english_level = excluded.english_level, updated_at = now()`;
+        salary_currency = excluded.salary_currency, english_level = excluded.english_level, languages = excluded.languages, updated_at = now()`;
     await tx`delete from profile_skills where user_id = ${p.userId}`;
     await tx`delete from facts where user_id = ${p.userId}`;
     for (const f of facts) {
@@ -64,6 +64,7 @@ export async function loadProfile(sql: Sql, userId: string): Promise<ProofProfil
     seniority: r.seniority ?? undefined,
     yearsExperience: r.years_experience != null ? Number(r.years_experience) : undefined,
     englishLevel: r.english_level ?? undefined,
+    languages: r.languages ?? undefined,
     locations: r.locations,
     workplaces: r.workplaces,
     workAuthorization: r.work_authorization,
@@ -73,11 +74,11 @@ export async function loadProfile(sql: Sql, userId: string): Promise<ProofProfil
   };
 }
 
-export type SearchPrefs = Pick<ProofProfile, "targetRoles" | "seniority" | "englishLevel" | "workplaces" | "workAuthorization" | "locations" | "salaryFloor">;
+export type SearchPrefs = Pick<ProofProfile, "targetRoles" | "seniority" | "englishLevel" | "languages" | "workplaces" | "workAuthorization" | "locations" | "salaryFloor">;
 
 /** What the person is looking for. Facts and skills stay untouched. */
 export async function savePreferences(sql: Sql, userId: string, p: SearchPrefs): Promise<void> {
-  await sql`update profiles set target_roles = ${p.targetRoles}, seniority = ${p.seniority ?? null}, english_level = ${p.englishLevel ?? null},
+  await sql`update profiles set target_roles = ${p.targetRoles}, seniority = ${p.seniority ?? null}, english_level = ${p.englishLevel ?? null}, languages = ${p.languages ?? null},
     workplaces = ${p.workplaces}, work_authorization = ${p.workAuthorization}, locations = ${p.locations},
     salary_floor = ${p.salaryFloor?.amount ?? null}, salary_currency = ${p.salaryFloor?.currency ?? null}, updated_at = now()
     where user_id = ${userId}`;

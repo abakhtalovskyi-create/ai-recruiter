@@ -15,34 +15,41 @@ interface Role {
   apart?: string[];
   /** A person after one speciality does not want the general titles: "SMM" is not "Head of Marketing". */
   strict?: boolean;
+  /** Words that mean this role only when the title names no other: "Analytics" in "Product Lead, Analytics" does not. */
+  weak?: RegExp;
+  /** The same words in another trade: a supplier quality engineer looks at metal parts. */
+  not?: RegExp;
 }
 
 export const ROLES: Record<string, Role> = {
   qa: {
     label: "QA Engineer",
-    re: wholeWords("qa|aqa|q\\.a\\.|sdet|tester\\p{L}*|testing|test engineer|test automation|quality assurance|quality engineer|тест(?:ер|увальни)\\p{L}*|інженер\\p{L}* з якості"),
+    re: wholeWords("qa|aqa|q\\.a\\.|sdet|tester\\p{L}*|test engineer|test automation|quality assurance|quality engineer|тест(?:ер|увальни)\\p{L}*|інженер\\p{L}* з якості"),
+    weak: wholeWords("testing"), not: wholeWords("supplier|mechanical|manufacturing|production quality|penetration|pen[- ]?tester|clinical|food|materials?|hardware|battery|compliance|fcc|concrete|weld\\p{L}*"),
     kinds: { manual: wholeWords("manual|general qa|ручн\\p{L}*|мануальн\\p{L}*"), auto: wholeWords("aqa|sdet|automation|auto|автоматиз\\p{L}*") },
   },
   design: {
     label: "UI/UX Designer",
-    re: wholeWords("(?:ui|ux|web|product|graphic|game|motion|brand|email|3d|sound|interior|digital)?[ /-]?designer\\p{L}*|дизайнер\\p{L}*|ui ?/ ?ux|ux ?/ ?ui|ux(?: researcher)?|ui|art director|creative director|design lead|head of design|illustrator|ілюстратор\\p{L}*|motion|(?:2d|3d|concept) artist"),
+    re: wholeWords("(?:ui|ux|web|product|graphic|game|motion|brand|email|3d|sound|interior|digital)?[ /-]?designer\\p{L}*|дизайнер\\p{L}*|diseñador\\p{L}*|ui ?/ ?ux|ux ?/ ?ui|ux(?: researcher)?|ui|user experience|product design|service design|art director|creative director|design lead|head of design|illustrator|ілюстратор\\p{L}*|motion|(?:2d|3d|concept) artist"),
     kinds: {
-      uiux: wholeWords("ui|ux|product designer\\p{L}*|web[ -]?designer\\p{L}*|веб[ -]?дизайнер\\p{L}*|digital designer"),
+      uiux: wholeWords("ui|ux|user experience|product design(?:er)?|content designer|service design(?:er)?|web[ -]?designer\\p{L}*|веб[ -]?дизайнер\\p{L}*|digital designer"),
       graphic: wholeWords("graphic|brand|email|digital|illustrator|графічн\\p{L}*|ілюстратор\\p{L}*|art director|creative director"),
-      motion: wholeWords("motion|video|моушн\\p{L}*"), art: wholeWords("2d|3d|concept|game artist"), sound: wholeWords("sound|звук\\p{L}*"), production: wholeWords("production|interior"),
+      motion: wholeWords("motion|video|моушн\\p{L}*"), art: wholeWords("2d|3d|concept|game artist"), sound: wholeWords("sound|звук\\p{L}*"), production: wholeWords("production|interior|print|packaging"),
+      game: wholeWords("game|level designer|systems designer|combat|narrative|геймдизайнер\\p{L}*"), learning: wholeWords("instructional|learning|curriculum"),
     },
-    apart: ["sound", "production", "art"],
+    apart: ["sound", "production", "art", "game", "learning"],
   },
-  ba: { label: "Business Analyst", re: wholeWords("business[ /-](?:/ ?system )?analyst|business/system analyst|system analyst|ba|бізнес[ -]?аналітик\\p{L}*|системн\\p{L}* аналітик\\p{L}*") },
+  ba: { label: "Business Analyst", re: wholeWords("business[ /-](?:/ ?system )?analyst|business/system analyst|system analyst|ba|бізнес[ -]?аналітик\\p{L}*|системн\\p{L}* аналітик\\p{L}*|analista (?:funcional|de neg[oó]cios?)|business analyste") },
   analyst: {
     label: "Data Analyst",
-    re: wholeWords("data analyst|product analyst|marketing analyst|web analyst|bi|bi analyst|bi developer|power ?bi|tableau|analytics|аналітик\\p{L}* даних|продуктов\\p{L}* аналітик\\p{L}*|дата[ -]?аналітик\\p{L}*"),
+    re: wholeWords("data analyst|product analyst|marketing analyst|web analyst|bi|bi analyst|analista de (?:datos|dados|bi)|datenanalyst\\p{L}*|bi developer|power ?bi|tableau|analytics (?:engineer|analyst|manager|lead|specialist|consultant)|аналітик\\p{L}* даних|продуктов\\p{L}* аналітик\\p{L}*|дата[ -]?аналітик\\p{L}*"),
+    weak: wholeWords("analytics"),
   },
   ds: {
     label: "Data Scientist / ML Engineer",
-    re: wholeWords("data scien\\p{L}*|machine learning|ml|mlops|ml ?/ ?ai|ai ?/ ?ml|ai engineer|llm engineer|deep learning|computer vision|nlp|дата[ -]?саєнтист\\p{L}*|машинн\\p{L}* навчанн\\p{L}*"),
+    re: wholeWords("data scien\\p{L}*|cient[ií]fic\\p{L}* de datos|cientista de dados|machine learning|ml|mlops|ml ?/ ?ai|ai ?/ ?ml|ai engineer|llm engineer|deep learning|computer vision|nlp|дата[ -]?саєнтист\\p{L}*|машинн\\p{L}* навчанн\\p{L}*"),
   },
-  de: { label: "Data Engineer", re: wholeWords("data engineer\\p{L}*|etl|dwh|databricks|big data|data platform|дата[ -]?інженер\\p{L}*|інженер\\p{L}* даних") },
+  de: { label: "Data Engineer", re: wholeWords("data engineer\\p{L}*|engenheir\\p{L}* de dados|ingenier\\p{L}* de datos|etl|dwh|databricks|big data|data platform|дата[ -]?інженер\\p{L}*|інженер\\p{L}* даних") },
   devops: {
     label: "DevOps Engineer",
     re: wholeWords("devops|dev ops|devsecops|sre|site reliability|platform engineer|cloud engineer|cloud infrastructure|infrastructure engineer|sysadmin|system\\p{L}* administrator|network engineer|network infrastructure|девопс\\p{L}*|сисадмін\\p{L}*|системн\\p{L}* адміністратор\\p{L}*"),
@@ -56,11 +63,12 @@ export const ROLES: Record<string, Role> = {
   },
   project: {
     label: "Project Manager",
-    re: wholeWords("project manager|project management|project coordinator|project lead|pm|program manager|delivery manager|scrum master|product ?/ ?project|project ?/ ?product|проджект\\p{L}*(?:[ -]менеджер\\p{L}*)?|про[єе]ктн\\p{L}* менеджер\\p{L}*|менеджер\\p{L}* про[єе]кт\\p{L}*|скрам[ -]?майстер\\p{L}*"),
+    re: wholeWords("project manager|projektmanager\\p{L}*|projektleit\\p{L}*|chef\\p{L}* de projet|jef\\p{L}* de proyectos?|gerente de (?:projetos|proyectos)|project management|project coordinator|project lead|pm|program manager|delivery manager|scrum master|product ?/ ?project|project ?/ ?product|проджект\\p{L}*(?:[ -]менеджер\\p{L}*)?|про[єе]ктн\\p{L}* менеджер\\p{L}*|менеджер\\p{L}* про[єе]кт\\p{L}*|скрам[ -]?майстер\\p{L}*"),
   },
   marketing: {
     label: "Marketing Manager",
-    re: wholeWords("marketing|marketer|маркет(?:инг|олог)\\p{L}*|інтернет[ -]маркетолог\\p{L}*|smm|смм|social media|seo|сео|ppc|media ?buy\\p{L}*|медіабаєр\\p{L}*|таргетолог\\p{L}*|paid (?:ads|media|social)|performance|google ads|content (?:manager|marketer|creator|writer|strategist|lead)|контент[ -]?\\p{L}*|copywriter|копірайтер\\p{L}*|retention|crm (?:manager|specialist|marketing|team|lead)|email|affiliate\\p{L}*|brand manager|бренд[ -]менеджер\\p{L}*|pr|pr[ -]?(?:manager|specialist)|communications?|growth|influence\\p{L}*|user acquisition|aso|media director"),
+    re: wholeWords("marketing|marketer|маркет(?:инг|олог)\\p{L}*|інтернет[ -]маркетолог\\p{L}*|smm|смм|social media|seo|сео|ppc|media ?buy\\p{L}*|медіабаєр\\p{L}*|таргетолог\\p{L}*|paid (?:ads|media|social)|google ads|content (?:manager|marketer|creator|writer|strategist|lead)|контент[ -]?\\p{L}*|copywriter|копірайтер\\p{L}*|crm (?:manager|specialist|marketing|team|lead)|affiliate\\p{L}*|brand manager|бренд[ -]менеджер\\p{L}*|pr[ -]?(?:manager|specialist)|influence\\p{L}*|user acquisition|aso|media director"),
+    weak: wholeWords("performance|retention|email|pr|communications?|growth"),
     kinds: {
       smm: wholeWords("smm|смм|social media|influence\\p{L}*"), seo: wholeWords("seo|сео|aso"),
       paid: wholeWords("ppc|media ?buy\\p{L}*|медіабаєр\\p{L}*|таргетолог\\p{L}*|paid|google ads|performance|user acquisition"),
@@ -71,7 +79,7 @@ export const ROLES: Record<string, Role> = {
   },
   sales: {
     label: "Sales Manager",
-    re: wholeWords("sales|sdr|bdr|business development|bizdev|lead[ -]?gen\\p{L}*|lead research\\p{L}*|account (?:manager|executive)|partnerships?|partner (?:manager|development)|closer|продаж\\p{L}*|сейлз\\p{L}*|лідоген\\p{L}*|лідогенерац\\p{L}*|акаунт[ -]менеджер\\p{L}*|розвит\\p{L}* бізнес\\p{L}*"),
+    re: wholeWords("sales|vertrieb\\p{L}*|vendas|ventas|ejecutiv\\p{L}* comercial|(?:business developer|commercial(?:e)?)(?= ?\\(?[fh]/[fh])|sdr|bdr|business development|bizdev|lead[ -]?gen\\p{L}*|lead research\\p{L}*|account (?:manager|executive)|partnerships?|partner (?:manager|development)|closer|продаж\\p{L}*|сейлз\\p{L}*|лідоген\\p{L}*|лідогенерац\\p{L}*|акаунт[ -]менеджер\\p{L}*|розвит\\p{L}* бізнес\\p{L}*"),
     kinds: {
       leads: wholeWords("sdr|bdr|lead[ -]?gen\\p{L}*|lead research\\p{L}*|sales development|лідоген\\p{L}*|лідогенерац\\p{L}*"),
       account: wholeWords("account (?:manager|executive)|акаунт[ -]менеджер\\p{L}*"), partner: wholeWords("partnerships?|partner"),
@@ -80,15 +88,16 @@ export const ROLES: Record<string, Role> = {
   },
   hr: {
     label: "HR Manager",
-    re: wholeWords("hr|hrbp|hr[ -]?(?:bp|manager|generalist|менеджер\\p{L}*)|recruit\\p{L}*|talent acquisition|talent sourcer|sourcer|headhunter|people (?:partner|business partner|operations|manager|ops|engagement)|employer brand\\p{L}*|рекрутер\\p{L}*|ейчар\\p{L}*|кадр\\p{L}*"),
+    re: wholeWords("hr|hrbp|hr[ -]?(?:bp|manager|generalist|менеджер\\p{L}*)|recruit\\p{L}*|recrut\\p{L}*|reclutador\\p{L}*|selección|talent acquisition|talent sourcer|sourcer|headhunter|people (?:partner|business partner|operations|manager|ops|engagement)|employer brand\\p{L}*|рекрутер\\p{L}*|ейчар\\p{L}*|кадр\\p{L}*"),
     kinds: { recruiter: wholeWords("recruit\\p{L}*|talent acquisition|talent sourcer|sourcer|headhunter|рекрутер\\p{L}*"), people: wholeWords("hr|hrbp|people\\p{L}*|employer brand\\p{L}*|ейчар\\p{L}*|кадр\\p{L}*") }, strict: true,
   },
   support: {
     label: "Customer Support",
-    re: wholeWords("(?:customer|technical|tech|client|application|it) support|support (?:engineer|agent|specialist|manager|team)|support|customer (?:service|care|success)|help ?desk|саппорт\\p{L}*|підтримк\\p{L}*"),
-    kinds: { success: wholeWords("customer success") },
+    re: wholeWords("(?:customer|technical|tech|client|application|it) support|support (?:engineer|agent|specialist|manager|team)|(?:customer|client) (?:service|care|success)|kundenservice|kundenbetreu\\p{L}*|atenci[oó]n al cliente|atendimento|support client|service client|csm|help ?desk|саппорт\\p{L}*|підтримк\\p{L}*"),
+    weak: wholeWords("support"),
+    kinds: { success: wholeWords("(?:customer|client) success|csm") }, apart: ["success"], strict: true,
   },
-  finance: { label: "Accountant", re: wholeWords("accountant|bookkeeper|finance|financial (?:analyst|manager)|бухгалтер\\p{L}*|фінанс\\p{L}*") },
+  finance: { label: "Accountant", re: wholeWords("accountant|bookkeeper|comptable|contador\\p{L}*|contable|buchhalter\\p{L}*|finanzas|finanças|finance|financial (?:analyst|manager)|бухгалтер\\p{L}*|фінанс\\p{L}*") },
   writer: { label: "Technical Writer", re: wholeWords("technical writer|tech writer|технічн\\p{L}* письменни\\p{L}*") },
   assistant: { label: "Personal Assistant", re: wholeWords("(?:personal|executive|virtual) assistant|office manager|асистент\\p{L}*|офіс[ -]менеджер\\p{L}*|помічни\\p{L}*") },
   architect: { label: "Solution Architect", re: wholeWords("(?:solutions?|software|system|enterprise|cloud) architect|архітектор\\p{L}*") },
@@ -98,7 +107,7 @@ export const ROLES: Record<string, Role> = {
 export const TECH: Record<string, RegExp> = {
   python: wholeWords("python|django|fastapi|flask|пайтон\\p{L}*"), java: wholeWords("java|spring|джава"), kotlin: wholeWords("kotlin"), scala: wholeWords("scala"),
   javascript: wholeWords("javascript|(?<!\\.)js|typescript|ts"), react: wholeWords("react(?:\\.?js)?(?! ?native)|next\\.?js"), vue: wholeWords("vue(?:\\.?js)?|nuxt"), angular: wholeWords("angular"), node: wholeWords("node(?:\\.?js)?|nest(?:\\.?js)?|express\\.?js"),
-  php: wholeWords("php|laravel|symfony|yii"), csharp: wholeWords("c#|c sharp|\\.?net|asp\\.net|dotnet|шарп\\p{L}*"), cpp: wholeWords("c\\+\\+|c/c\\+\\+|qt"), go: wholeWords("go|golang"), rust: wholeWords("rust"), ruby: wholeWords("ruby|rails|ror"), elixir: wholeWords("elixir"),
+  php: wholeWords("php|laravel|symfony|yii"), csharp: wholeWords("c#|c sharp|\\.?net|asp\\.net|dotnet|шарп\\p{L}*"), cpp: wholeWords("c\\+\\+|c/c\\+\\+|qt"), go: wholeWords("go(?![- ]?(?:to[- ]market|live))|golang"), rust: wholeWords("rust"), ruby: wholeWords("ruby|rails|ror"), elixir: wholeWords("elixir"),
   ios: wholeWords("ios|swift"), android: wholeWords("android"), flutter: wholeWords("flutter|dart"), reactnative: wholeWords("react ?native"),
   unity: wholeWords("unity(?:3d)?"), unreal: wholeWords("unreal|ue[45]"), embedded: wholeWords("embedded|firmware|mcu|stm32|fpga|c(?![+#\\-/])"), solidity: wholeWords("solidity|blockchain|web3|smart contracts?"),
   salesforce: wholeWords("salesforce|sfdc|apex"), sap: wholeWords("sap|abap"), odoo: wholeWords("odoo"), wordpress: wholeWords("wordpress|wp"), shopify: wholeWords("shopify"), magento: wholeWords("magento"), sql: wholeWords("sql|database|dba|oracle|pl/sql"),
@@ -116,16 +125,17 @@ export const WIDER: Record<string, string[]> = {
 export const UNDER: Record<string, string[]> = {
   frontend: ["react", "vue", "angular", "javascript"], mobile: WIDER.mobile!, game: WIDER.game!, backend: WIDER.backend!, fullstack: WIDER.fullstack!,
 };
-const DEV = wholeWords("developer\\p{L}*|engineer\\p{L}*|programmer|dev|software|swe|розробни\\p{L}*|програміст\\p{L}*|інженер\\p{L}*|девелопер\\p{L}*");
+const DEV = wholeWords("developer\\p{L}*|engineer\\p{L}*|programmer|dev|software|swe|розробни\\p{L}*|програміст\\p{L}*|інженер\\p{L}*|девелопер\\p{L}*|desarrollador\\p{L}*|desenvolvedor\\p{L}*|développeu\\p{L}*|(?:software)?entwickler\\p{L}*");
 /** An engineer of something else (electrical, field, process) is not a developer. */
-const SOFTWARE = wholeWords("software|developer\\p{L}*|programmer|swe|web|розробни\\p{L}*|програміст\\p{L}*|девелопер\\p{L}*");
+const SOFTWARE = wholeWords("software|developer\\p{L}*|programmer|swe|web|розробни\\p{L}*|програміст\\p{L}*|девелопер\\p{L}*|desarrollador\\p{L}*|desenvolvedor\\p{L}*|développeu\\p{L}*|(?:software)?entwickler\\p{L}*");
 
 export interface TitleRead { roles: Map<string, Set<string>>; dev: boolean; software: boolean; tech: Set<string>; broad: Set<string> }
 
 const hits = (dict: Record<string, RegExp>, t: string) => new Set(Object.entries(dict).filter(([, re]) => re.test(t)).map(([k]) => k));
 function read(t: string): TitleRead {
   const roles = new Map<string, Set<string>>();
-  for (const [k, r] of Object.entries(ROLES)) if (r.re.test(t)) roles.set(k, hits(r.kinds ?? {}, t));
+  for (const [k, r] of Object.entries(ROLES)) if (r.re.test(t) && !r.not?.test(t)) roles.set(k, hits(r.kinds ?? {}, t));
+  if (!roles.size) for (const [k, r] of Object.entries(ROLES)) if (r.weak?.test(t) && !r.not?.test(t)) roles.set(k, hits(r.kinds ?? {}, t));
   const tech = hits(TECH, t), broad = hits(BROAD, t);
   return { roles, dev: DEV.test(t) || tech.size > 0 || broad.size > 0, software: SOFTWARE.test(t) || broad.size > 0, tech, broad };
 }

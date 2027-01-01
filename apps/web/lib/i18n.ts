@@ -29,7 +29,7 @@ export const here = cache(async (): Promise<Here> => {
   return { locale, tz, country: known ?? guess, sure: !!known };
 });
 
-export const getT = cache(async (): Promise<W> => { const r = await here(); return makeW(translator(r.locale), r.tz); });
+export const getT = cache(async (): Promise<W> => { const r = await here(); return makeW(translator(r.locale, r.country), r.tz); });
 
 /** The same page in every language, for search engines. English lives without a prefix and is the default. */
 export const everyLanguage = (path: string) => ({ "x-default": path, ...Object.fromEntries((Object.keys(LOCALES) as Locale[]).map((l) => [l, makeW(translator(l), "UTC").to(path)])) });

@@ -1,5 +1,5 @@
 import "server-only";
-import { type Job, type LightBy, type Places, type ReplyLevel, COUNTRIES, countryName, lightBy, readPlaces, replyLevel } from "@air/core";
+import { type Job, type LightBy, type Places, type ReplyLevel, COUNTRIES, countryName, lightBy, jobPlaces, replyLevel } from "@air/core";
 import { currentJobs } from "./jobs";
 import { salary } from "./ui";
 import { msg } from "@air/core/src/i18n/t";
@@ -39,6 +39,7 @@ export interface Market {
   /** The jobs that are drawn, one window each. */ spots: Spot[];
   /** All of them, also those that did not get a window. */ total: Count; fields: Count[];
   /** Places with enough jobs to walk along, by name. */ places: [string, string][];
+  /** Names of the countries with the most jobs. */ most: string[];
 }
 
 /** Takes turns between companies: one that hires for a hundred seats should not fill the whole house. */
@@ -55,7 +56,16 @@ function inTurn(jobs: Job[]): Job[] {
  * and each house keeps its own share of lit and dark windows, so the picture stays true.
  */
 export async function market(t: W, ask: { chosen?: string | null; guess?: string | null }): Promise<Market> {
-  const jobs = await currentJobs(), where = jobs.map((j) => readPlaces(j.locations)), count = new Map<string, number>(), all = where.filter((p) => p.world).length;
+  const jobs = await currentJobs(), kept = KEPT.get(jobs) ?? KEPT.set(jobs, new Map()).get(jobs)!, key = [t.tag, t.tz, ask.chosen, ask.guess].join("|"), had = kept.get(key);
+  if (had) return had;
+  const m = draw(t, ask, jobs);
+  if (kept.size < 300) kept.set(key, m);
+  return m;
+}
+/** The same street for everybody from one country, as long as the list of jobs is the same. */
+const KEPT = new WeakMap<Job[], Map<string, Market>>();
+function draw(t: W, ask: { chosen?: string | null; guess?: string | null }, jobs: Job[]): Market {
+  const where = jobs.map((j) => jobPlaces(j)), count = new Map<string, number>(), all = where.filter((p) => p.world).length;
   for (const p of where) if (!p.world) for (const c of p.countries) count.set(c, (count.get(c) ?? 0) + 1);
   const has = (c: string) => (count.get(c) ?? 0) + all, known = (c?: string | null): c is string => !!c && COUNTRIES.includes(c);
   const place = ask.chosen === WORLD ? WORLD : known(ask.chosen) && has(ask.chosen) > 0 ? ask.chosen : known(ask.guess) && has(ask.guess) >= ENOUGH ? ask.guess : WORLD;
@@ -67,7 +77,8 @@ export async function market(t: W, ask: { chosen?: string | null; guess?: string
   while (k > 1 && size.reduce((s, n) => s + quota(n), 0) > WINDOWS) k -= 0.5;
   const spots = houses.flatMap((h, g) => h.flatMap((l) => inTurn(l).slice(0, Math.round((quota(size[g]!) / (size[g] || 1)) * l.length)))).map((j) => spot(t, j));
   const places = [...count.keys()].filter((c) => has(c) >= ENOUGH || c === place || c === ask.guess).map((c): [string, string] => [c, countryName(c, t.tag)]).sort((a, b) => a[1].localeCompare(b[1], t.tag));
-  return { place, spots, places, fields: houses.map((h, g) => ({ all: size[g]!, lit: h[3]!.length })), total: { all: mine.length, lit: houses.reduce((n, h) => n + h[3]!.length, 0) } };
+  const most = [...count].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c]) => countryName(c, t.tag));
+  return { place, spots, places, most, fields: houses.map((h, g) => ({ all: size[g]!, lit: h[3]!.length })), total: { all: mine.length, lit: houses.reduce((n, h) => n + h[3]!.length, 0) } };
 }
 
 const SNOW = new Set("US CA GB IE IS NO SE FI DK EE LV LT PL CZ SK HU AT CH DE NL BE LU FR UA MD RO BG RS SI HR BA ME MK AL GE AM KZ KG MN JP KR CN".split(" "));

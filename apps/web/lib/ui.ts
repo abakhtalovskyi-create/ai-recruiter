@@ -46,6 +46,16 @@ export function salary(t: T, j: Pick<Job, "salary" | "source">): string | null {
   const sum = s.min && s.max && s.min !== s.max ? `${f(s.min)}–${f(s.max)}` : s.min ? t("from {min}", { min: f(s.min) }) : t("up to {max}", { max: f(s.max!) });
   return s.min && s.min === s.max ? f(s.min) + per(t, monthly) : sum + per(t, monthly);
 }
+/** The same for a line in a list, where a long sum would squeeze the title: "£120K – £168K a year". */
+export function salaryShort(t: T, j: Pick<Job, "salary" | "source">): string | null {
+  const s = j.salary, monthly = j.source === "djinni";
+  if (!s?.min || !s.max || s.min === s.max) return salary(t, j);
+  try {
+    // TypeScript’s library for this target does not know formatRange yet; Node and browsers do.
+    const f = new Intl.NumberFormat(t.tag, { style: "currency", currency: s.currency ?? "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0, ...(!monthly && { notation: "compact" as const }) }) as Intl.NumberFormat & { formatRange(a: number, b: number): string };
+    return f.formatRange(Math.round(s.min / (monthly ? 12 : 1)), Math.round(s.max / (monthly ? 12 : 1))) + per(t, monthly);
+  } catch { return salary(t, j); }
+}
 const per = (t: T, monthly: boolean) => (monthly ? t(" a month") : t(" a year"));
 /** The day the terms and the privacy page last changed. */
 export const EDITION = msg("1 January 2027");

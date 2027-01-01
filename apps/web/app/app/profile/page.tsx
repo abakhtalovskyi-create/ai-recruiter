@@ -20,7 +20,7 @@ export default async function Profile() {
   return (
     <div className="page">
       <div className="head"><div><h1>{t("Profile")}</h1><p className="muted">{p.headline ?? t("What you’re looking for and what your letters stand on")}</p></div><Link className="btn ghost sm" href="/app/cv">{t("Upload a new CV")}</Link></div>
-      <section style={{ maxWidth: 720 }}><h2 className="part-h" style={{ marginBottom: 16 }}>{t("What you’re looking for")}</h2><Prefs v={prefValues(p, text, (await here()).country)} lists={prefLists(t)} /></section>
+      <section style={{ maxWidth: 720 }}><h2 className="part-h" style={{ marginBottom: 16 }}>{t("What you’re looking for")}</h2><Prefs v={prefValues(p, text, (await here()).country, t.tag.slice(0, 2))} lists={prefLists(t)} /></section>
       <section className="part"><h2>{t("Facts")}</h2><p className="muted">{t("Only marked facts get into letters. Pick a fact to see the line in your CV.")}</p><Facts facts={rows} text={text} first={false} /></section>
     </div>
   );

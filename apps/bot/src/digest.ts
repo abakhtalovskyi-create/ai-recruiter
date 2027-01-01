@@ -47,7 +47,7 @@ export async function recipientsNow(sql: Sql, now = new Date(), hour = 9): Promi
 export async function sendAllDigests(sql: Sql, tg: Call, recipients: Recipient[], log = (..._: unknown[]) => {}) {
   let sent = 0, failed = 0;
   for (const r of recipients) {
-    try { await sendDigest(sql, tg, r.userId, r.chatId, translator(r.locale)); sent++; }
+    try { await sendDigest(sql, tg, r.userId, r.chatId, translator(r.locale, r.country)); sent++; }
     catch (e) { failed++; log("digest fail", r.userId, String(e)); }
     await new Promise((res) => setTimeout(res, 300));
   }

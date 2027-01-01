@@ -42,16 +42,16 @@ export async function userByChat(sql: Sql, chatId: number): Promise<string | und
   return r?.user_id;
 }
 
-export interface Recipient { userId: string; chatId: number; locale: Locale; tz: string }
+export interface Recipient { userId: string; chatId: number; locale: Locale; tz: string; country: string | null }
 /** People to send a digest to: linked chat and at least one confirmed fact. */
 export async function digestRecipients(sql: Sql, only?: "paid" | "free", now = new Date()): Promise<Recipient[]> {
-  const rows = await sql<{ user_id: string; telegram_chat_id: string; locale: string | null; tz: string | null }[]>`
-    select p.user_id, p.telegram_chat_id, a.locale, a.tz from profiles p join auth.users a on a.id = p.user_id
+  const rows = await sql<{ user_id: string; telegram_chat_id: string; locale: string | null; tz: string | null; country: string | null }[]>`
+    select p.user_id, p.telegram_chat_id, a.locale, a.tz, a.country from profiles p join auth.users a on a.id = p.user_id
     where p.telegram_chat_id is not null
       and not exists (select 1 from auth.users u where u.id = p.user_id and u.blocked_at is not null)
       and exists (select 1 from facts f where f.user_id = p.user_id and f.confirmed)
       and ${only ? sql`${only === "paid"} = exists (select 1 from orders o where o.user_id = p.user_id and o.status = 'approved' and o.access_until > ${now})` : sql`true`}`;
-  return rows.map((r) => ({ userId: r.user_id, chatId: Number(r.telegram_chat_id), locale: toLocale(r.locale), tz: toZone(r.tz) }));
+  return rows.map((r) => ({ userId: r.user_id, chatId: Number(r.telegram_chat_id), locale: toLocale(r.locale), tz: toZone(r.tz), country: r.country }));
 }
 
 export async function shownJobIds(sql: Sql, userId: string): Promise<Set<string>> {

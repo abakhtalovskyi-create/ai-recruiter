@@ -6,8 +6,8 @@ import { type W, makeW } from "@/lib/t";
 const Ctx = createContext<W | null>(null);
 
 /** Each language is its own file for the browser, so nobody downloads the words of another one. */
-export function Speak({ locale, tz, messages, children }: { locale: Locale; tz: string; messages: Messages; children: React.ReactNode }) {
-  const t = useMemo(() => makeW(makeT(locale, messages), tz), [locale, tz, messages]);
+export function Speak({ locale, tz, country, messages, children }: { locale: Locale; tz: string; country?: string | null; messages: Messages; children: React.ReactNode }) {
+  const t = useMemo(() => makeW(makeT(locale, messages, country), tz), [locale, tz, country, messages]);
   return <Ctx value={t}>{children}</Ctx>;
 }
 export function useT(): W {

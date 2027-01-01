@@ -78,8 +78,10 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
   A language is one file, `packages/core/src/i18n/<code>.ts`. To add one: copy `uk.ts`, translate the right-hand side, add a line to `LOCALES` and
   `CATALOGUES`, and `components/speak-<code>.tsx`. `pnpm tsx scripts/i18n.ts <code>` lists what is missing, and a test fails while anything is.
 - Country, clock and currency belong to the person, not to the language: `apps/web/lib/i18n.ts` (`here()`), `packages/core/src/geo.ts`, `packages/core/src/prices.ts`.
+- Readers in the US and Canada get American English from the same texts ("resume", "January 2"): the word list is in `packages/core/src/i18n/t.ts`.
 - Jobs: open feeds of the companies listed in `packages/core/src/ingest/boards.ts` (add a line to add a company) plus Djinni. Where a job is open to is read from
-  its locations, so a person sees jobs they may really take: their country, their region, or the whole world.
+  its locations, so a person sees jobs they may really take: their country, their region, or the whole world. Hybrid and office jobs also have to be in their city if they named one, and a job written in German
+  (or asking for a "German speaker") goes to those who work in German: `packages/core/src/profile/speech.ts`.
 
 ## Sprints 3-6 (what is in the box)
 

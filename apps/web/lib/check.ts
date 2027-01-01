@@ -1,5 +1,5 @@
 import "server-only";
-import { type BoardSource, type Job, type LightBy, BOARDS, CROWD, OLD_DAYS, SILENT_DAYS, adapters, djinniPosting, ghostScore, isDigital, jobAsks, lightBy, msg, readPlaces, replyLevel, replyLine, signalText, skillName } from "@air/core";
+import { type BoardSource, type Job, type LightBy, BOARDS, CROWD, OLD_DAYS, SILENT_DAYS, adapters, djinniPosting, ghostScore, isDigital, jobAsks, countryName, isCountry, lightBy, msg, jobPlaces, replyLevel, replyLine, signalText, skillName } from "@air/core";
 import { rowToJob, saveJobs } from "@air/db";
 import { sql } from "./db";
 import { daysSince } from "./market";
@@ -22,13 +22,13 @@ function judge(t: W, j: Job, known = true): Verdict {
     : level === 3 ? ((s.applications30d ?? 0) > CROWD ? t("They answer, but the queue is long") : t("Worth applying"))
     : level === 2 ? t("They don’t answer everyone") : level === 1 ? (last != null && last <= 7 ? t("They rarely answer, but the recruiter is active") : last != null && last <= SILENT_DAYS ? t("They rarely answer") : t("They rarely answer, look for better ones"))
       : last != null ? t("No rating yet, last reply {x}", { x: when }) : t("The board doesn’t show yet whether they answer");
-  const facts: Verdict["facts"] = [], where = readPlaces(j.locations);
+  const facts: Verdict["facts"] = [], where = jobPlaces(j);
   if (last != null) facts.push({ name: t("Last reply from the recruiter"), text: when, good: last <= 7 ? true : last > SILENT_DAYS ? false : null });
   if (age != null) facts.push({ name: t("Published"), text: day(t, j.publishedAt ?? j.firstSeenAt), good: age > OLD_DAYS ? false : by === "fresh" && level === 3 ? true : null });
   if (s.confirmedHires) facts.push({ name: t("Hired through this board before"), text: t("yes, confirmed"), good: true });
   facts.push({ name: t("Salary"), text: pay ?? t("not stated"), good: pay ? true : null });
   facts.push({ name: t("Way of working"), text: t(WORKPLACE[j.workplace] ?? msg("Not stated")), good: null });
-  const open = where.world ? t("the whole world") : where.regions.length ? where.regions.map((r) => t(r)).join(", ") : j.locations.slice(0, 3).join("; ");
+  const open = where.world ? t("the whole world") : where.regions.length ? where.regions.map((r) => t(r)).join(", ") : j.locations.slice(0, 3).map((l) => (isCountry(l) ? countryName(l, t.tag) : l)).join("; ");
   if (open) facts.push({ name: t("Open to"), text: open, good: where.world || null });
   for (const x of g.signals) if (x.points > 0 && !["age_30", "age_45", "age_90", "slow_responses", "silent"].includes(x.code)) facts.push({ name: t("Mind this"), text: signalText(t, x), good: false });
   return { id: known ? j.id : null, title: j.title, company: j.company, url: j.url, level, by, headline, line: replyLine(t, j), ahead: s.applications30d ?? null, facts, skills: jobAsks(j).required.map((k) => skillName(t, k)).slice(0, 12) };

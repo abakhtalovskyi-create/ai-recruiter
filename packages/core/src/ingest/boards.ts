@@ -8,33 +8,46 @@ import type { BoardRef } from "./common.js";
  */
 const LISTS = {
   greenhouse: `
-    adyen | affirm | airbnb | airtable | algolia | anthropic | appsflyer | asana | binance | bitpanda | brex | cabify | canonical | carta | celonis |
-    chime=Chime | circleci | cloudflare | cockroachlabs | cognite=Cognite | coinbase | collibra | consensys=Consensys | contentful | cultureamp |
-    databricks | datacamp | datadog | dataiku | deliveroo=Deliveroo | discord | dropbox | druva | duolingo | ebanx | elastic | epicgames | faire | fastly
-    | figma | fireblocks | flexport | flix | gitlab | gocardless | grafanalabs | gusto=Gusto | gympass=Wellhub | hellofresh | hubspotjobs | instacart |
-    intercom=Intercom | invisibletech | jetbrains | jfrog | jumia | khanacademy | klaviyo | lattice | launchdarkly | luno | lyft | mirakl | mongodb |
-    monzo | mozilla | n26 | netlify | newrelic | okta | okx | payoneer | pinterest | planetscale | purestorage=Everpure | quintoandar=QuintoAndar | reddit
-    | riotgames | ripple=Ripple | robinhood | roblox | rubrik=Rubrik | samsara | scaleai | scopely | showpad | smartsheet | sofi | squarespace | stripe |
-    sumup | taboola | thetradedesk | tide=Tide | toast | traderepublicbank | trivago | turing | twilio | typeform | vercel | veriff | vtex | wallapop |
-    wikimedia | wildlifestudios | wizinc=Wiz | xendit | zscaler`,
+    adyen | affirm | airbnb | airtable | algolia | anthropic | appsflyer | asana | axonius | binance | bitpanda | boosta | brex | buildkite |
+    c6bank | cabify | canonical | careem | carta | catawiki | catonetworks | celonis | chime=Chime | circleci | clara=Clara | cleo=Cleo |
+    cloudflare | cockroachlabs | cognite=Cognite | coinbase | collibra | commercetools | consensys=Consensys | contentful | coupang | cultureamp |
+    databricks | datacamp | datadog | dataiku | deliveroo=Deliveroo | discord | dropbox | druva | duolingo | ebanx | ebury | elastic | epicgames |
+    faire | fastly | figma | fireblocks | flexport | flipdish | flix | gitlab | glance | gocardless | gostudent | grafanalabs | graphcore |
+    gusto=Gusto | gympass=Wellhub | hellofresh | highradius | hubspotjobs | inmobi=InMobi | instacart | intercom=Intercom | invisibletech |
+    isaraerospace=Isar Aerospace | isomorphiclabs | ivalua | jetbrains | jfrog | jumia | khanacademy | klaviyo | lattice | launchdarkly | luno |
+    lyft | mirakl | mongodb | moniepoint | monzo | mozilla | n26 | netlify | newrelic | observeai | okta | okx | orcasecurity | oura=Oura |
+    payoneer | paypay | pinterest | planetscale | purestorage=Everpure | quintoandar=QuintoAndar | raisin | reddit | refurbed | relex | riotgames |
+    ripple=Ripple | riskified | robinhood | roblox | rocketlab=Rocket Lab | rubrik=Rubrik | samsara | scaleai | scopely | shifttechnology | showpad |
+    similarweb | smartsheet | sofi | solarisbank | squarespace | stabilityai | stone=Stone | storyblok | stripe | sumup | taboola | tamara |
+    thetradedesk | thunes | tide=Tide | tines | toast | traderepublicbank | trivago | truecaller | trustpilot=Trustpilot | turing | twilio |
+    typeform | vercel | veriff | via | vtex | wallapop | wikimedia | wildlifestudios | wizinc=Wiz | wolt=Wolt | xendit | yotpo | zscaler`,
   lever: `
-    aleph=Aleph | anchorage=Anchorage Digital | bounteous=Bounteous | cin7=Cin7 | contentsquare=Contentsquare | coupa=Coupa | cred=CRED |
-    crypto=Crypto.com | ethena=Ethena | extremenetworks=Extreme Networks | finn=FINN | fullscript=Fullscript | hevodata=Hevo Data | ion=ION |
-    jumpcloud=JumpCloud | matchgroup=Match Group | meesho=Meesho | metabase=Metabase | mindtickle=Mindtickle | ninjavan=Ninja Van | nium=Nium |
-    outreach=Outreach | palantir=Palantir | paytm=Paytm | ro=Ro | swile=Swile | swissborg=SwissBorg | theathletic=The Athletic | toptal=Toptal |
-    tryjeeves=Jeeves | veepee=Veepee | veeva=Veeva | zeta=Zeta | zoox=Zoox`,
+    airslate=airSlate | ajax=Ajax Systems | aleph=Aleph | anchorage=Anchorage Digital | blablacar=BlaBlaCar | bounteous=Bounteous | cin7=Cin7 |
+    contentsquare=Contentsquare | coupa=Coupa | cred=CRED | crypto=Crypto.com | despegar=Despegar | eleks=ELEKS | ethena=Ethena |
+    extremenetworks=Extreme Networks | farfetch=Farfetch | finn=FINN | fullscript=Fullscript | hevodata=Hevo Data | ion=ION |
+    jobandtalent=Job&Talent | jumpcloud=JumpCloud | kavak=Kavak | malt=Malt | matchgroup=Match Group | meesho=Meesho | metabase=Metabase |
+    mindtickle=Mindtickle | ninjavan=Ninja Van | nium=Nium | offchainlabs=Offchain Labs | omnisend=Omnisend | outreach=Outreach | palantir=Palantir |
+    paytm=Paytm | people-ai=People.ai | ro=Ro | swile=Swile | swissborg=SwissBorg | theathletic=The Athletic | toptal=Toptal | tryjeeves=Jeeves |
+    veepee=Veepee | veeva=Veeva | vestiairecollective=Vestiaire Collective | walkme=WalkMe | younited=Younited | zeta=Zeta | zoox=Zoox | zopa=Zopa`,
   ashby: `
-    1password=1Password | abridge=Abridge | airbyte=Airbyte | airwallex=Airwallex | alan=Alan | alchemy=Alchemy | anyscale=Anyscale | ashby=Ashby |
-    atlan=Atlan | attio=Attio | baseten=Baseten | buffer=Buffer | clerk=Clerk | clickup=ClickUp | cohere=Cohere | crusoe=Crusoe | decagon=Decagon |
-    deepl=DeepL | docker=Docker | drata=Drata | dust=Dust | elevenlabs=ElevenLabs | granola=Granola | harvey=Harvey | helsing=Helsing |
-    hightouch=Hightouch | hopper=Hopper | incident=incident.io | kraken.com=Kraken | lambda=Lambda | langchain=LangChain | ledger=Ledger |
-    lightdash=Lightdash | lightspeed=Lightspeed | linear=Linear | lorikeet=Lorikeet | lovable=Lovable | mapbox=Mapbox | modal=Modal |
-    multiverse=Multiverse | n8n=n8n | nabla=Nabla | neon=Neon | nord-security=Nord Security | notion=Notion | openai=OpenAI | opensea=OpenSea |
-    oyster=Oyster | paradigm=Paradigm | parloa=Parloa | perplexity=Perplexity | phantom=Phantom | photoroom=Photoroom | plain=Plain | pleo=Pleo |
-    poolside=Poolside | posthog=PostHog | preply=Preply | quora=Quora | railway=Railway | ramp=Ramp | relevanceai=Relevance AI | render=Render |
-    replit=Replit | resend=Resend | runway=Runway | sanity=Sanity | semgrep=Semgrep | sentry=Sentry | sierra=Sierra | snowflake=Snowflake | snyk=Snyk |
-    socket=Socket | strava=Strava | suno=Suno | supabase=Supabase | synthesia=Synthesia | tldraw=tldraw | trm-labs=TRM Labs | uniswap=Uniswap Labs |
-    vanta=Vanta | wealthsimple=Wealthsimple | workos=WorkOS | writer=Writer | zapier=Zapier | zip=Zip`,
+    1password=1Password | abridge=Abridge | addi=Addi | airbyte=Airbyte | airwallex=Airwallex | alan=Alan | alchemy=Alchemy | anyscale=Anyscale |
+    ashby=Ashby | atlan=Atlan | attio=Attio | babbel=Babbel | backmarket=Back Market | baseten=Baseten | beamery=Beamery | buffer=Buffer |
+    clerk=Clerk | clickup=ClickUp | cohere=Cohere | crusoe=Crusoe | decagon=Decagon | deepl=DeepL | docker=Docker | docplanner=Docplanner |
+    doctolib=Doctolib | drata=Drata | dust=Dust | elevenlabs=ElevenLabs | enpal=Enpal | faculty=Faculty | genesis=Genesis AI |
+    getyourguide=GetYourGuide | granola=Granola | halter=Halter | harvey=Harvey | helpscout=Help Scout | helsing=Helsing | hightouch=Hightouch |
+    hopper=Hopper | hostinger=Hostinger | incident=incident.io | kraken.com=Kraken | kueski=Kueski | lambda=Lambda | langchain=LangChain |
+    ledger=Ledger | legora=Legora | lemonade=Lemonade | lightdash=Lightdash | lightspeed=Lightspeed | lightspeedhq=Lightspeed | linear=Linear |
+    lorikeet=Lorikeet | lovable=Lovable | mapbox=Mapbox | marshmallow=Marshmallow | modal=Modal | mollie=Mollie | moneybox=Moneybox |
+    multiverse=Multiverse | mural=Mural | n8n=n8n | nabla=Nabla | neon=Neon | nord-security=Nord Security | notion=Notion | nubank=Nubank |
+    oaknorth=OakNorth | openai=OpenAI | opensea=OpenSea | owkin=Owkin | oyster=Oyster | paradigm=Paradigm | parloa=Parloa | pennylane=Pennylane |
+    perplexity=Perplexity | phantom=Phantom | photoroom=Photoroom | plain=Plain | pleo=Pleo | poolside=Poolside | posthog=PostHog | preply=Preply |
+    qonto=Qonto | quantexa=Quantexa | quora=Quora | railway=Railway | ramp=Ramp | readdle=Readdle | relevanceai=Relevance AI | render=Render |
+    replit=Replit | resend=Resend | restream=Restream | rohlik=Rohlik Group | runway=Runway | sanity=Sanity | semgrep=Semgrep | sentry=Sentry |
+    sierra=Sierra | snowflake=Snowflake | snyk=Snyk | socket=Socket | sorare=Sorare | strava=Strava | suno=Suno | supabase=Supabase |
+    supercell=Supercell | surfshark=Surfshark | synthesia=Synthesia | thndr=Thndr | thought-machine=Thought Machine | tldraw=tldraw |
+    toogoodtogo=Too Good To Go | trainline=Trainline | trm-labs=TRM Labs | truelayer=TrueLayer | trustly=Trustly | uipath=UiPath |
+    uniswap=Uniswap Labs | vanta=Vanta | voodoo=Voodoo | wayflyer=Wayflyer | wayve=Wayve | wealthsimple=Wealthsimple | workhuman=Workhuman |
+    workos=WorkOS | writer=Writer | xero=Xero | zapier=Zapier | zego=Zego | zip=Zip`,
 } as const;
 export type BoardSource = keyof typeof LISTS;
 export const BOARDS: (BoardRef & { source: BoardSource })[] = (Object.keys(LISTS) as BoardSource[]).flatMap((source) =>

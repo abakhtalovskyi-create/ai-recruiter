@@ -18,9 +18,9 @@ export interface WhatIf {
 export function whatIfs(t: T, p: ProofProfile, jobs: Job[], now: Date, windowDays = 30): WhatIf[] {
   const since = now.getTime() - windowDays * 86_400_000;
   const recent = jobs.filter((j) => !j.publishedAt || Date.parse(j.publishedAt) >= since);
-  const closed = recent.filter((j) => !match(p, j).eligible);
+  const closed = recent.filter((j) => !match(p, j, { quick: true }).eligible);
   const opens = (label: string, q: ProofProfile): WhatIf => {
-    const ids = closed.filter((j) => match(q, j).eligible).map((j) => j.id);
+    const ids = closed.filter((j) => match(q, j, { quick: true }).eligible).map((j) => j.id);
     return { label, extraJobs: ids.length, jobs: ids };
   };
   const out: WhatIf[] = [];
@@ -33,6 +33,7 @@ export function whatIfs(t: T, p: ProofProfile, jobs: Job[], now: Date, windowDay
       out.push(opens(w === "hybrid" ? t("Ready for hybrid") : t("Ready to work in an office"), { ...p, workplaces: [...p.workplaces, w] }));
     }
   }
+  if (p.locations.length) out.push(opens(t("Ready to move to another city"), { ...p, locations: [] }));
   return out.filter((x) => x.extraJobs > 0).sort((a, b) => b.extraJobs - a.extraJobs);
 }
 

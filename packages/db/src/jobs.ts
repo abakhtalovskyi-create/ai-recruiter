@@ -1,4 +1,4 @@
-import { type BoardSource, type Job, type JobSignals, BOARDS, ghostScore, keepAsks, normalise, jobAsks } from "@air/core";
+import { type BoardSource, type Job, type JobSignals, BOARDS, ghostScore, keepAsks, normalise, postingLanguage, jobAsks, languageAsked } from "@air/core";
 import type { Sql } from "./client.js";
 
 /** Same company + title, whatever board or id it came under. */
@@ -38,7 +38,7 @@ export async function saveJobs(sql: Sql, jobs: Job[], now = new Date()): Promise
       if (repost) res.reposts++;
       const g = ghostScore(j, { now, repostCount: repost?.n ?? 0 });
       const { required, nice } = jobAsks(j);
-      const signals = (j.signals ?? {}) as JobSignals;
+      const signals: JobSignals = { ...j.signals, language: languageAsked(j.title) ?? postingLanguage(j.description) };
       const row = {
         id: j.id, source: j.source, board: j.board, external_id: j.externalId,
         company: j.company, title: j.title, url: j.url, apply_url: j.applyUrl ?? null,

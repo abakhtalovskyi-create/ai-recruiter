@@ -28,7 +28,7 @@ export interface Voice { t: T; tz: string; country: string | null }
 /** For letters and the bot, which speak to a person who is not on the page. */
 export async function voiceOf(sql: Sql, userId: string): Promise<Voice> {
   const w = await waysOf(sql, userId);
-  return { t: translator(toLocale(w.locale)), tz: toZone(w.tz), country: w.country };
+  return { t: translator(toLocale(w.locale), w.country), tz: toZone(w.tz), country: w.country };
 }
 
 /** Hour and weekday where the person is. */

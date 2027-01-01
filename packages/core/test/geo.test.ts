@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockText, countryName, match, placeFits, readPlaces, translator, type Job, type ProofProfile } from "../src/index.js";
+import { blockText, citiesOf, cityFits, countryName, match, placeFits, readPlaces, translator, type Job, type ProofProfile } from "../src/index.js";
 
 const c = (...l: string[]) => readPlaces(l).countries.sort().join(" ");
 
@@ -19,6 +19,23 @@ describe("places", () => {
     expect(c("Mexico City")).toBe("MX");
     expect(c("Dublin, Ireland")).toBe("IE");
     expect(c("Headquarters")).toBe("");
+    expect(c("Munich, DE")).toBe("DE");
+    expect(c("Wilmington, DE")).toBe("US");
+    expect(c("San Jose, CR")).toBe("CR");
+    expect(c("London, ON")).toBe("CA");
+    expect(c("Los Angeles, CA; Toronto, CA")).toBe("CA US");
+    expect(c("Remote, KSA")).toBe("SA");
+  });
+  it("knows which offices are within reach", () => {
+    expect(citiesOf("Munich, DE")).toEqual(["munich"]);
+    expect(citiesOf("Remote - US")).toEqual([]);
+    expect(citiesOf("Kyiv, Ukraine")).toEqual(["kyiv"]);
+    expect(cityFits(["Menlo Park, CA", "New York, NY"], ["San Francisco, CA"])).toBe(true);
+    expect(cityFits(["München"], ["Munich"])).toBe(true);
+    expect(cityFits(["London, UK"], ["Manchester"])).toBe(false);
+    expect(cityFits(["United States"], ["Austin"])).toBe(null);
+    expect(cityFits(["London"], [])).toBe(null);
+    expect(cityFits(["Київ"], ["Kyiv, Ukraine"])).toBe(true);
   });
   it("knows who a region lets in", () => {
     const fits = (where: string, ...mine: string[]) => placeFits(readPlaces([where]), mine);

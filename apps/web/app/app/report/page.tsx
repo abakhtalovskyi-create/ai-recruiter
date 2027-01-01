@@ -17,8 +17,8 @@ import { getT, here } from "@/lib/i18n";
 import type { W } from "@/lib/t";
 
 export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getT())("Report") });
-const WHY: Record<Blocker, string> = { format: msg("another way of working"), level: msg("another level"), english: msg("better English needed"), country: msg("another country"), salary: msg("salary too low"), role: msg("another job title") };
-const ORDER: Blocker[] = ["english", "format", "level", "salary", "country", "role"];
+const WHY: Record<Blocker, string> = { format: msg("another way of working"), level: msg("another level"), english: msg("better English needed"), country: msg("another country"), salary: msg("salary too low"), role: msg("another job title"), city: msg("another city"), speech: msg("another language") };
+const ORDER: Blocker[] = ["english", "speech", "format", "level", "salary", "city", "country", "role"];
 /** A wish in euros gets an answer in euros, by the period their country names pay in. */
 const pay = (t: W, y: number, c: string, yearly: boolean) => money(Math.round((yearly ? y : y / 12) / 50) * 50, c, t.tag);
 
@@ -36,7 +36,7 @@ export default async function Report() {
   const fit = new Set(rows.map((r) => r.id)), done: string[] = [], why = new Map<Blocker, string[]>(), level: Record<string, ReplyLevel> = {};
   for (const j of jobs) {
     if (fit.has(j.id)) { level[j.id] = replyLevel(j); continue; }
-    const m = match(mine, j);
+    const m = match(mine, j, { quick: true });
     if (m.eligible) { done.push(j.id); continue; }
     const kinds = m.blockers.map((b) => b.kind), k = [...ORDER].reverse().find((o) => kinds.includes(o))!;
     why.set(k, [...(why.get(k) ?? []), j.id]);
@@ -65,7 +65,7 @@ export default async function Report() {
       {lv.byLevel.length > 1 && (
         <section className="part"><h2>{t("Your level on the market")}</h2>
           <p className="muted">{lv.stretch ? t("By years you already pass for {level}: they usually ask for {medianYears} there. Show the decisions that were yours in the CV.", { level: t(SENIORITY[lv.stretch.level]!), medianYears: lv.stretch.medianYears }) : lv.level && lv.years != null ? t("In the CV you read as {level}, {years} of experience.", { level: t(SENIORITY[lv.level]!), years: yearsText(t, lv.years) }) : t("How many jobs with your titles there are at each level.")}</p>
-          <div className="levels">{lv.byLevel.map((l) => <div key={l.level} className={l.level === lv.level ? "me" : ""}><span className="queue" aria-hidden="true">{Array.from({ length: Math.min(l.jobs, 90) }, (_, i) => <i key={i} />)}</span><b>{t(SENIORITY[l.level]!)}{l.level === lv.level && t(", that’s you")}</b><br /><span className="muted small">{l.jobs}{l.medianYears != null && t(", usually from {medianYears} y.", { medianYears: l.medianYears })}</span></div>)}</div>
+          <div className="levels">{lv.byLevel.map((l) => <div key={l.level} className={l.level === lv.level ? "me" : ""}><span className="queue" aria-hidden="true">{Array.from({ length: Math.min(l.jobs, 90) }, (_, i) => <i key={i} />)}</span><b>{t(SENIORITY[l.level]!)}{l.level === lv.level && t(", that’s you")}</b><br /><span className="muted small">{l.jobs}{l.medianYears != null && t(", usually {medianYears}+ years", { medianYears: l.medianYears })}</span></div>)}</div>
         </section>
       )}
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { htmlToText } from "../text.js";
-import { type Adapter, SourceError, guessWorkplace, jobId, salaryFromText, yearly } from "./common.js";
+import { type Adapter, SourceError, firstKnown, guessWorkplace, jobId, salaryFromText, workplaceFromText, yearly } from "./common.js";
 
 const LeverPosting = z.object({
   id: z.string(),
@@ -55,7 +55,7 @@ export const lever: Adapter = async ({ board, company }, fetch) => {
       url: p.hostedUrl,
       applyUrl: p.applyUrl,
       locations: c.allLocations?.length ? c.allLocations : c.location ? [c.location] : [],
-      workplace: guessWorkplace(p.workplaceType, c.location, p.text),
+      workplace: firstKnown(guessWorkplace(p.workplaceType), guessWorkplace(c.location, p.text), workplaceFromText(description)),
       department: c.department ?? c.team,
       employmentType: c.commitment,
       salary,

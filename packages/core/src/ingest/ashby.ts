@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { htmlToText } from "../text.js";
-import { type Adapter, SourceError, guessWorkplace, jobId, salaryFromText } from "./common.js";
+import { type Adapter, SourceError, firstKnown, guessWorkplace, jobId, salaryFromText, workplaceFromText } from "./common.js";
 
 const AshbyJob = z.object({
   id: z.string(),
@@ -44,7 +44,8 @@ export const ashby: Adapter = async ({ board, company }, fetch) => {
         url: j.jobUrl,
         applyUrl: j.applyUrl,
         locations,
-        workplace: j.isRemote ? "remote" as const : guessWorkplace(j.workplaceType ?? undefined, j.location),
+        // isRemote is also true for hybrid jobs, so it speaks last.
+        workplace: firstKnown(guessWorkplace(j.workplaceType), guessWorkplace(j.location), j.isRemote ? "remote" : "unknown", workplaceFromText(description)),
         department: j.department ?? j.team,
         employmentType: j.employmentType,
         salary: salaryFromText(comp) ?? salaryFromText(description),

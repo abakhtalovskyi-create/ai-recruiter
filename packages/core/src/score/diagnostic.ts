@@ -56,9 +56,8 @@ export function diagnose(
   const rows = inWindow.map((job) => ({
     job,
     match: match(profile, job),
-    ghost: ghostScore(job, { now: opts.now, ...opts.ghostCtx?.(job) }),
   }));
-  const eligible = rows.filter((r) => r.match.eligible);
+  const eligible = rows.filter((r) => r.match.eligible).map((r) => ({ ...r, ghost: ghostScore(r.job, { now: opts.now, ...opts.ghostCtx?.(r.job) }) }));
   const strong = eligible.filter((r) => r.match.score >= strongAt && r.ghost.band !== "high");
 
   const cur = profile.salaryFloor?.currency ?? "USD";

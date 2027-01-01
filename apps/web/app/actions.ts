@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { CURRENCIES, type Fact, isCountry, SKIP_REASONS, type ProofProfile, type Workplace, match, normalise, translator } from "@air/core";
+import { CURRENCIES, type Fact, isCountry, SKIP_REASONS, type ProofProfile, type Workplace, match, normalise, SPEECHES, translator } from "@air/core";
 import {
   type AppStatus, PAY_URL, type StatusBefore, accessOf, addFact, askRefund, changePassword, createCvUpload, createOrder, createReset, decide, createPaddleOrder, deleteLogin, deleteUserData,
   editDraft, editFact, followedUp, isPlan, letters, listApplications, loadDraft, loadProfile, login, mailOn, markApplied, mayAskReset, planTitle, queueMail, register, removeFact, restoreStatus,
@@ -51,7 +51,7 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
 }
 
 /** A letter speaks the person's own language; someone who never chose one is answered in the language of the page. */
-const voiceTo = async (userId: string, t: W) => { const w = await waysOf(sql, userId); return { t: translator(w.locale ?? t.locale), tz: toZone(w.tz ?? t.tz) }; };
+const voiceTo = async (userId: string, t: W) => { const w = await waysOf(sql, userId); return { t: translator(w.locale ?? t.locale, w.country), tz: toZone(w.tz ?? t.tz) }; };
 
 /** What we learned about a person from their browser, for everything they have not told us themselves. */
 async function learnWays(userId: string): Promise<void> {
@@ -137,6 +137,7 @@ function prefsFrom(form: FormData) {
     workplaces: form.getAll("workplace").map(String).filter((w): w is Workplace => ["remote", "hybrid", "onsite"].includes(w)),
     seniority: SENIORITY.includes(sen) ? (sen as ProofProfile["seniority"]) : undefined,
     englishLevel: LEVELS.includes(en) ? en : undefined,
+    languages: SPEECHES.filter((l) => form.getAll("speech").includes(l)),
     workAuthorization: [...new Set(form.getAll("auth").map(String))].filter((c) => c === "EU" || isCountry(c)).slice(0, 40),
     locations: list(form.get("city")).slice(0, 3),
     salaryFloor: floor > 0 && floor < 1e9 ? { amount: Math.round(floor * (str(form, "period") === "year" ? 1 : 12)), currency: CURRENCIES.includes(cur) ? cur : "USD" } : undefined, // kept as a yearly figure
@@ -159,7 +160,7 @@ export async function countPrefs(form: FormData): Promise<{ n: number; examples:
   const user = await requireUser(), prefs = prefsFrom(form);
   if (!prefs.targetRoles.length || !prefs.workplaces.length) return { n: 0, examples: [] };
   const p = await loadProfile(sql, user.id);
-  const who: ProofProfile = { ...p!, ...prefs, facts: [], skills: [] }, fit = (await currentJobs()).filter((j) => match(who, j).eligible);
+  const who: ProofProfile = { ...p!, ...prefs, facts: [], skills: [] }, fit = (await currentJobs()).filter((j) => match(who, j, { quick: true }).eligible);
   return { n: fit.length, examples: [...new Set(fit.map((j) => j.title.trim()))].slice(0, 3) };
 }
 

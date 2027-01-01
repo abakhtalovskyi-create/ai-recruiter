@@ -42,6 +42,8 @@ export interface Job {
 export interface JobSignals {
   /** Months of experience the employer asks for. */
   monthsExperience?: number;
+  /** ISO-639 code of the language the posting is written in, or asks for in its title. */
+  language?: string;
   englishLevel?: string;
   /** Djinni: "$".."$$$$" salary band relative to other jobs. */
   salaryBand?: number;
@@ -100,4 +102,6 @@ export interface ProofProfile {
   salaryFloor?: { amount: number; currency: string };
   /** CEFR level, e.g. "B2". */
   englishLevel?: string;
+  /** Languages besides English the person can work in, ISO-639 codes. Undefined: we have not asked yet. */
+  languages?: string[];
 }

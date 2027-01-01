@@ -1,5 +1,5 @@
 import type { CvExtraction, Workplace } from "@air/core";
-import { toProfile } from "@air/core";
+import { SPEECHES, postingLanguage, toProfile } from "@air/core";
 import type { Sql } from "./client.js";
 import { letters, mailOn, queueMail, seller } from "./mail.js";
 import { voiceOf, waysOf } from "./people.js";
@@ -39,7 +39,7 @@ export async function retryCv(sql: Sql, id: string): Promise<boolean> {
  * Does nothing when a newer upload exists: the latest CV wins.
  */
 export async function applyExtraction(sql: Sql, uploadId: string, x: CvExtraction): Promise<{ facts: number; skills: number } | undefined> {
-  const [u] = await sql<{ user_id: string; newer: boolean }[]>`select c.user_id,
+  const [u] = await sql<{ user_id: string; text: string | null; newer: boolean }[]>`select c.user_id, c.text,
     exists (select 1 from cv_uploads n where n.user_id = c.user_id and n.created_at > c.created_at and n.status in ('extracted','confirmed')) as newer
     from cv_uploads c where c.id = ${uploadId}`;
   if (!u) return undefined;
@@ -48,14 +48,19 @@ export async function applyExtraction(sql: Sql, uploadId: string, x: CvExtractio
   const prev = await loadProfile(sql, u.user_id);
   // The search form can be filled in while the CV is still being read: those answers count too.
   const had = !!prev && (prev.facts.length > 0 || prev.targetRoles.length > 0);
-  const { country } = await waysOf(sql, u.user_id);
+  const { country, locale } = await waysOf(sql, u.user_id);
   const next = toProfile(u.user_id, x, had
     ? { workplaces: prev!.workplaces, workAuthorization: prev!.workAuthorization, salaryFloor: prev!.salaryFloor }
     // The country the person named or came from, until they say where they may work.
     : { workplaces: ["remote", "hybrid"] as Workplace[], workAuthorization: country ? [country] : [] });
+  // The CV itself is proof of one language, and the site they read us in of another.
+  const speaks = [postingLanguage(u.text ?? ""), locale].filter((l): l is string => !!l && SPEECHES.includes(l));
+  if (next.languages || speaks.length) next.languages = [...new Set([...(next.languages ?? []), ...speaks])];
   if (had) {
+    next.languages = prev!.languages ?? next.languages;
     if (prev!.targetRoles.length) next.targetRoles = prev!.targetRoles;
-    if (prev!.locations.length) next.locations = prev!.locations;
+    // An emptied city means "I can move", and a new CV does not change that.
+    if (prev!.locations.length || prev!.facts.length) next.locations = prev!.locations;
     next.seniority = prev!.seniority ?? next.seniority;
     next.englishLevel = prev!.englishLevel ?? next.englishLevel;
     const confirmed = new Set(prev!.facts.filter((f) => f.confirmed).map((f) => f.text));
