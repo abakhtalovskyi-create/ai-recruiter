@@ -5,7 +5,7 @@ import type { W } from "@/lib/t";
 /** A vacancy as one line of the list: everything the row shows, nothing more, because hundreds go to the browser. */
 export interface Row {
   id: string; title: string; company: string; where: string; pay: string | null; level: ReplyLevel; /** What the light speaks of: replies or how recently it opened. */ by: LightBy; apps: number | null; score: number; tier: Tier;
-  line: string; /** What is missing, or that nothing is. */ fit: string; age: number; decision?: "apply" | "skip" | "save"; sent?: boolean;
+  line: string; /** What is missing, or that nothing is. */ fit: string; age: number; decision?: "apply" | "skip" | "save"; sent?: boolean; /** Somebody the person knows works there. */ friend?: string;
 }
 
 const days = (d?: string) => (d ? Math.max(0, Math.floor((Date.now() - Date.parse(d)) / 86_400_000)) : 99);

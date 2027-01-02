@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { STEPS, followUp, skillName, skillSpans } from "@air/core";
-import { type AppRow, journeyOf, linkToken, listApplications, loadProfile, sentThisWeek } from "@air/db";
+import { STEPS, companyKey, followUp, skillName, skillSpans } from "@air/core";
+import { type AppRow, friendsOf, journeyOf, linkToken, listApplications, loadProfile, sentThisWeek } from "@air/db";
 import { Refresh } from "@/components/client";
 import { llmMode } from "@air/core/src/llm/claude-cli";
 import { Reading, Upload } from "@/components/cv";
@@ -61,13 +61,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     );
   }
 
-  const [j, { items, decisions }, apps, sent, [tg], access] = await Promise.all([journeyOf(sql, user.id), rankedFor(p), listApplications(sql, user.id), sentThisWeek(sql, user.id), sql`select telegram_chat_id from profiles where user_id = ${user.id}`, myAccess(user.id)]);
+  const [j, { items, decisions }, apps, sent, [tg], access, friends] = await Promise.all([journeyOf(sql, user.id), rankedFor(p), listApplications(sql, user.id), sentThisWeek(sql, user.id), sql`select telegram_chat_id from profiles where user_id = ${user.id}`, myAccess(user.id), friendsOf(sql, user.id)]);
   const way = j?.status === "active" ? (await myPath(p)).view : null, step = way?.week && STEPS[way.week.step];
   const done = new Set(apps.map((a) => a.jobId));
   const rows = items.filter((x) => decisions.get(x.job.id)?.decision !== "skip" && !done.has(x.job.id)).map((x) => toRow(t, x, decisions.get(x.job.id)?.decision));
   const start = rows.filter((r) => r.tier === "start"), fits = rows.filter((r) => r.tier !== "maybe").length, partly = rows.length - fits, saved = rows.filter((r) => r.decision), fresh = rows.filter((r) => r.age < 1).length;
   const due = apps.filter((a) => ["submitted", "viewed"].includes(a.status) && a.remindAt && a.remindAt <= new Date()), talks = apps.filter((a) => ["screen", "interview", "final"].includes(a.status));
   const look = rows.filter((r) => !r.decision), best = (start.some((r) => !r.decision) ? look.filter((r) => r.tier === "start") : look).slice(0, 3), now = Math.min(5, start.filter((r) => !r.decision).length);
+  const insiders = friends.filter((f) => f.status === "new").map((f) => ({ f, r: rows.find((r) => r.tier !== "maybe" && companyKey(r.company) === companyKey(f.company)) })).filter((x) => x.r);
   const bot = process.env.TELEGRAM_BOT_USERNAME, secret = process.env.TELEGRAM_LINK_SECRET;
   const sum = fits ? t("{fits} {fits, plural, one{job fits} other{jobs fit}} you{partly}", { fits, partly: partly ? t(", {partly} more partly", { partly }) : "" }) : t("{partly} {partly, plural, one{job fits} other{jobs fit}} you partly", { partly });
   const wanted = (await cookies()).get("air_job")?.value, asked = wanted && !done.has(wanted) && !decisions.has(wanted) ? (await sql`select id, title from jobs where id = ${wanted} and closed_at is null`)[0] : undefined;
@@ -90,11 +91,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </> : <p className="mine-sub">{rich(t, "The list is updated twice a day. The quickest way to make it longer is another job title or way of working <a>in your profile</a>.", { a: (c) => <Link href="/app/profile">{c}</Link> })}</p>}
       </section>
 
-      {(talks.length > 0 || due.length > 0 || saved.length > 0) && (
+      {(insiders.length > 0 || talks.length > 0 || due.length > 0 || saved.length > 0) && (
         <section className="part">
           <h2>{t("Waiting for you")}</h2>
           {talks.slice(0, 2).map((a) => (
             <div key={a.id} className="todo"><div><h3>{t("Get ready to talk to {company}", { company: a.company })}</h3><p className="muted">{t("{title}. What to tell them and what they may ask.", { title: a.title })}</p></div><Link className="btn sm" href={`${jobHref(a.jobId)}#interview`}>{t("Get ready")}</Link></div>
+          ))}
+          {insiders.slice(0, 2).map(({ f, r }) => (
+            <div key={f.id} className="todo"><div><h3>{t("Write to {name} at {company}", { name: f.name, company: f.company })}</h3><p className="muted">{t("There is a job for you there: {title}. The words are ready.", { title: r!.title })}</p></div><Link className="btn sm" href={`${jobHref(r!.id)}#inside`}>{t("Show the text")}</Link></div>
           ))}
           {due.slice(0, 3).map((a) => <FollowUp key={a.id} id={a.id} url={a.url} title={t("Follow up with {company}", { company: a.company })} note={t("{title}, {a} {a, plural, one{day} other{days}} without an answer", { title: a.title, a: waited(a) })} text={followUp(t, { title: a.title, days: waited(a) })} />)}
           {saved.slice(0, 3).map((r) => (

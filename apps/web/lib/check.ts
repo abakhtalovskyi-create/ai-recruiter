@@ -74,6 +74,11 @@ export async function checkVacancy(input: string): Promise<CheckState> {
     } catch { return gone; }
   }
   const m = link.match(/djinni\.co\/(?:[a-z]{2}\/)?jobs\/(\d{3,9})(-[\w-]{1,200})?/i);
+  if (!m) {
+    // Jobs from other sites are judged from what we have: the home page offers them as examples too.
+    const [known] = /^https?:\/\//i.test(link) ? await sql`select * from jobs where url = ${link} and closed_at is null limit 1` : [];
+    if (known) return { ok: true, v: judge(t, rowToJob(known as never)) };
+  }
   if (!m) return { ok: false, error: t("Paste a link to a job on Greenhouse, Lever, Ashby or Djinni") };
   const [row] = await sql`select * from jobs where source = 'djinni' and external_id = ${m[1]!}`;
   if (row?.signals?.responseActivity) return { ok: true, v: judge(t, rowToJob(row as never)) };

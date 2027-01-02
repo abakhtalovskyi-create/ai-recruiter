@@ -31,3 +31,4 @@ export * from "./path/directions.js";
 export * from "./path/need.js";
 export * from "./path/steps.js";
 export * from "./path/analysis.js";
+export * from "./path/people.js";

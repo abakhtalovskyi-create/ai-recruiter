@@ -17,7 +17,7 @@ import { Spoken } from "@/components/spoken";
 export const generateMetadata = async (): Promise<Metadata> => { const t = await getT(); return { title: { default: t("My account##cabinet"), template: t("%s · AI Recruiter") }, robots: { index: false } }; };
 
 const NAV: NavItem[] = [
-  { href: "/app", text: msg("Overview"), icon: "today" }, { href: "/app/path", text: msg("My way##nav"), icon: "path" }, { href: "/app/jobs", text: msg("Jobs"), icon: "jobs" }, { href: "/app/applications", text: msg("Applications"), icon: "apps" }, { href: "/app/report", text: msg("Report"), icon: "report" },
+  { href: "/app", text: msg("Overview"), icon: "today" }, { href: "/app/path", text: msg("My way##nav"), icon: "path" }, { href: "/app/jobs", text: msg("Jobs"), icon: "jobs" }, { href: "/app/applications", text: msg("Applications"), icon: "apps" }, { href: "/app/people", text: msg("My people"), icon: "people" }, { href: "/app/report", text: msg("Report"), icon: "report" },
   { href: "/app/profile", text: msg("Profile"), icon: "me", group: 1 }, { href: "/app/settings", text: msg("Settings"), icon: "gear", group: 1 }, { href: "/app/billing", text: msg("Subscription"), icon: "money", group: 1 },
 ];
 

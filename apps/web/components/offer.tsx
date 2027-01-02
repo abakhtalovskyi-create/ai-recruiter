@@ -29,7 +29,7 @@ export async function Reach() {
 }
 export const Requisites = async ({ s }: { s: Seller }) => { const t = await getT(); return <>{rich(t, "{name}, company no. {code}. {address}{a}", { name: s.name, code: s.code, address: s.address, a: s.phone && <>. <a href={`tel:${s.phone.replace(/[^\d+]/g, "")}`} className="nowrap">{s.phone}</a></> })}</>; };
 
-const LINKS: [string, string][] = [["/about", msg("About us")], ["/how", msg("How we know")], ["/terms", msg("Terms")], ["/refund", msg("Refunds")], ["/privacy", msg("Your data")]];
+const LINKS: [string, string][] = [["/about", msg("About us")], ["/how", msg("How we know")], ["/results", msg("Our results")], ["/terms", msg("Terms")], ["/refund", msg("Refunds")], ["/privacy", msg("Your data")]];
 /** Who stands behind the page. Nothing is shown until the owner fills it in: empty brackets would be worse than silence. */
 export async function Contact() {
   const t = await getT();

@@ -1,4 +1,5 @@
 import { type Job, CROWD, FRESH_DAYS, GOOD_FIT, OLD_DAYS, type ReplyLevel, SILENT_DAYS, lightBy, lightText, replyLevel } from "@air/core";
+import { REPLIES_FROM } from "@air/db";
 import { Reach, support } from "@/components/offer";
 import { ReplyMark } from "@/components/reply";
 import { sql } from "@/lib/db";
@@ -34,6 +35,7 @@ export default async function How() {
       <h2>{t("When we tell you to apply")}</h2><p>{t("Your CV fits at {GOOD_FIT} of 100 or more, the light is on, and no more than {CROWD} applications came in 30 days, where the board counts them.", { GOOD_FIT, CROWD })}</p>
       <h2>{t("When we warn that a job may be dead")}</h2><p>{t("It has been up for over {OLD_DAYS} days, the recruiter has been silent for over {SILENT_DAYS}, it was reposted, or the text looks like collecting CVs for later. We always write the reason next to it.", { OLD_DAYS, SILENT_DAYS })}</p>
       <h2>{t("What this doesn’t mean")}</h2><p>{t("An active recruiter may not answer you, and one who rarely answers still may. The number of applications is everyone in 30 days, some may have been looked at already. Djinni doesn’t explain in public how it sets its rating, so we don’t make up percentages.")}</p>
+      <h2>{t("How a company answers our own people")}</h2><p>{t("When {n} or more of our people have applied to one company, its jobs also say how many of them got an answer. We count only applications at least three weeks old, and only from people who mark answers in their tracker. Nobody’s name or exact application is shown.", { n: REPLIES_FROM })}</p>
       <h2>{t("Can a place in the list be bought?")}</h2><p>{t("No. Employers don’t pay us. The order depends only on how you fit, on the light and on the queue.")}</p>
       {support().any && <><h2>{t("Found a mistake?")}</h2><p>{rich(t, "Write to us: {reach}. We answer employers too.", { reach: <Reach /> })}</p></>}
     </article><Keeper>{t("We count the windows every day. The cat checks.")}</Keeper></main>

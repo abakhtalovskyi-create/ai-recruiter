@@ -3,6 +3,7 @@ import { fieldOf, lightBy, replyLevel } from "@air/core";
 import { REFUND_DAYS } from "@air/db";
 import { CheckVacancy, Proof, Stairwell } from "@/components/landing";
 import { Missing, Notice } from "@/components/notices";
+import { Compare } from "@/components/compare";
 import { Founder, Prices } from "@/components/offer";
 import { Cat, Roofs, Walker } from "@/components/scene";
 import { Street } from "@/components/street";
@@ -70,6 +71,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           <h2>{t("Not one made-up word")}</h2>
           <p className="lead">{t("Every sentence about you stands on a line from your CV. Touch an underlined one to see where it comes from. And what isn’t there gets crossed out, even if the job begs for it.")}</p>
           <Proof />
+        </div>
+      </section>
+
+      <section className="ledger">
+        <div className="wrap">
+          <h2>{promise ? t("Others sell applications. We answer for the job") : t("Others sell applications. We walk you to the job")}</h2>
+          <p className="lead">{t("From the first question, why you need a job, to the first day at it. And a person who is recommended from inside gets to an interview in 40 cases out of 100, one who comes through the common queue in 3. So first we look for somebody who can open the door for you.")}</p>
+          <Compare month={o.month} promise={promise} />
         </div>
       </section>
 
