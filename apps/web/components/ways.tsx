@@ -6,6 +6,7 @@ import type { PayCurrency } from "@air/core/src/prices";
 import { saveWaysNow } from "@/app/actions";
 import { makeW } from "@/lib/t";
 import { useT } from "./i18n";
+import { Icon } from "./icons";
 import { useToast } from "./toast";
 
 const keep = (name: string, v: string) => { document.cookie = `${name}=${encodeURIComponent(v)};path=/;max-age=31536000;samesite=lax`; };
@@ -67,4 +68,13 @@ export function WaysForm({ v, zones, places }: { v: { tz: string; country: strin
       <div><label htmlFor="tz">{t("Time zone")}</label><select id="tz" defaultValue={v.tz} onChange={(e) => save({ tz: e.target.value })}>{zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}</select></div>
     </div>
   );
+}
+
+/** One tap to the next language, for the side menu. Saved in the account, so it holds on every device. */
+export function LangButton() {
+  const t = useT(), toast = useToast(), [busy, start] = useTransition(), all = Object.keys(LOCALES) as Locale[], next = all[(all.indexOf(t.locale) + 1) % all.length]!;
+  return <button type="button" lang={next} disabled={busy} onClick={() => start(async () => {
+    if (!(await saveWaysNow({ locale: next }).then(() => true, () => false))) { toast(t("We couldn’t save it. Check your internet connection."), { bad: true }); return; }
+    keep("air_lang", next); location.reload();
+  })}><Icon name="globe" /><span>{LOCALES[next].name}</span></button>;
 }

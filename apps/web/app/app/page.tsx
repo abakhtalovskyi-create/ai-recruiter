@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { followUp, skillName, skillSpans } from "@air/core";
 import { type AppRow, linkToken, listApplications, loadProfile, sentThisWeek } from "@air/db";
 import { Refresh } from "@/components/client";
+import { llmMode } from "@air/core/src/llm/claude-cli";
 import { Reading, Upload } from "@/components/cv";
 import { FollowUp } from "@/components/follow-up";
 import { MyField } from "@/components/pictures";
@@ -40,7 +41,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       return (
         <div className="page">{flash}
           <div className="head"><div><h1>{t("While we’re reading, tell us what you’re looking for")}</h1></div></div>
-          <div className="read"><Reading text={last.text} spans={spans} since={last.at.toISOString()} names={names} /><Prefs v={prefValues(p!, last.text, (await here()).country, t.tag.slice(0, 2))} lists={prefLists(t)} auto /></div>
+          <div className="read"><Reading off={llmMode() === "none"} text={last.text} spans={spans} since={last.at.toISOString()} names={names} /><Prefs v={prefValues(p!, last.text, (await here()).country, t.tag.slice(0, 2))} lists={prefLists(t)} auto /></div>
         </div>
       );
     }

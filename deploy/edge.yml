@@ -1,0 +1,22 @@
+# For a server where one shared Caddy already serves several projects through the docker network "edge".
+# In .env:  COMPOSE_FILE=docker-compose.yml:deploy/edge.yml
+# Limits keep a test site from starving its neighbours.
+services:
+  web:
+    mem_limit: 768m
+    networks:
+      default:
+      edge:
+        aliases: [ai-recruiter-web]
+  worker:
+    mem_limit: 768m
+  db:
+    mem_limit: 512m
+
+  # The shared Caddy does this work.
+  caddy:
+    profiles: [own-caddy]
+
+networks:
+  edge:
+    external: true

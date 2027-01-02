@@ -40,7 +40,7 @@ export function Upload({ title, children }: { title: string; children: React.Rea
 }
 
 /** The CV itself, with the skills we already see drawn over with a marker. */
-export function Reading({ text, spans, since, names }: { text: string; spans: { key: string; start: number; end: number }[]; since: string; names: string[] }) {
+export function Reading({ text, spans, since, names, off }: { /** No model is connected, so nobody knows how long the queue is. */ off?: boolean; text: string; spans: { key: string; start: number; end: number }[]; since: string; names: string[] }) {
   const t = useT();
   const router = useRouter(), [now, setNow] = useState<number | null>(null);
   useEffect(() => { setNow(Date.now()); const a = setInterval(() => setNow(Date.now()), 1000), b = setInterval(() => { if (!document.hidden) router.refresh(); }, 3500); return () => { clearInterval(a); clearInterval(b); }; }, [router]);
@@ -48,7 +48,8 @@ export function Reading({ text, spans, since, names }: { text: string; spans: { 
   const secs = now ? Math.max(0, Math.round((now - Date.parse(since)) / 1000)) : 0;
   return (
     <div>
-      <p role="status"><b>{t("Reading it properly.")}</b> <span className="muted">{t("{secs}It usually takes a few minutes. You can close the page, everything will be saved.", { secs: secs > 0 && t("{secs}{secs2} s so far. ", { secs: secs >= 60 ? t("{secs} min ", { secs: Math.floor(secs / 60) }) : "", secs2: secs % 60 }) })}</span></p>
+      {off ? <p role="status"><b>{t("Your CV is saved and waiting in line.")}</b> <span className="muted">{t("The AI that reads it is not connected right now, so we can’t say how long it will take. You can close the page: reading starts by itself as soon as the AI is back.")}</span></p>
+        : <p role="status"><b>{t("Reading it properly.")}</b> <span className="muted">{t("{secs}It usually takes a few minutes. You can close the page, everything will be saved.", { secs: secs > 0 && t("{secs}{secs2} s so far. ", { secs: secs >= 60 ? t("{secs} min ", { secs: Math.floor(secs / 60) }) : "", secs2: secs % 60 }) })}</span></p>}
       <p>{names.length > 0 ? <>{t("We can already see {names} {names, plural, one{skill} other{skills}}: {names2}.", { names: names.length, names2: names.join(", ") })}</> : t("Now we’re writing out experience, results and skills.")}</p>
       <Marked text={text} spans={spans} />
     </div>
