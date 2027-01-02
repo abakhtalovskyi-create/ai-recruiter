@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Everything a person needs to get in, shown only in this terminal:  ./deploy/access.sh you@example.com
-# Run it once for every partner who needs the admin panel; the shared login and the token stay as they are.
+# Everything a person needs to get in, shown only in this terminal:  ./deploy/access.sh you@example.com [partner@example.com ...]
+# Each address becomes an administrator with a password of its own; the shared login and the token stay as they are.
 # Prints the site login, a one-time link to the admin panel, and asks for the Claude token if there is none.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-email="${1:-}"
-[ -n "$email" ] || { echo "Usage: ./deploy/access.sh <email>"; exit 1; }
+[ $# -gt 0 ] || { echo "Usage: ./deploy/access.sh <email> [<email> ...]"; exit 1; }
 value() { sed -n "s/^$1=//p" .env | head -1; }
 
 login="$(value SITE_LOGIN)"
 echo
 echo "Site:      $(value APP_URL)"
 [ -z "$login" ] || { echo "Login:     ${login%%:*}"; echo "Password:  ${login#*:}"; }
-echo
-echo "Admin panel for $email:"
-docker compose exec -T web pnpm -s tsx scripts/admin.ts "$email" --lang "${ADMIN_LANG:-uk}"
+for email in "$@"; do
+  echo
+  docker compose exec -T web pnpm -s tsx scripts/admin.ts "$email" --lang "${ADMIN_LANG:-uk}" < /dev/null
+done
 echo
 
 if [ -z "$(value CLAUDE_CODE_OAUTH_TOKEN)$(value ANTHROPIC_API_KEY)" ]; then
