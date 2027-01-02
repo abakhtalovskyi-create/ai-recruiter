@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { type PayCurrency, isPayCurrency, priceText } from "@air/core";
-import { type Access, PLANS, type Pay, type Seller, accessOf, accessUntil, addMonths, currenciesFor, payFromEnv, paywall, renewsIn, seller, sellerIn } from "@air/db";
+import { type Access, PLANS, type Pay, type Seller, accessOf, accessUntil, addMonths, currenciesFor, payFromEnv, paywall, promisedIn, renewsIn, seller, sellerIn } from "@air/db";
 import { sql } from "./db";
 import { getT, here } from "./i18n";
 import type { W } from "./t";
@@ -29,6 +29,9 @@ export const offer = cache(async (): Promise<Offer> => {
     c, choice, ...priceText(t, c), provider: PROVIDER[c],
   };
 });
+
+/** May this reader be promised a job by a date, with the money back otherwise? Off until the owner turns it on. */
+export const promised = cache(async (): Promise<boolean> => promisedIn((await here()).country) && (await offer()).open);
 
 /** The date that was paid for. A renewal keeps a few spare days for the bank, which nobody was promised. */
 export function paidUntil(t: W, a: Access): string | null {

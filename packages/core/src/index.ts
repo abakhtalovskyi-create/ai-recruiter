@@ -26,3 +26,7 @@ export * from "./coach.js";
 export * from "./interview.js";
 export * from "./verdict.js";
 export * from "./profile/quick.js";
+export * from "./path/term.js";
+export * from "./path/directions.js";
+export * from "./path/need.js";
+export * from "./path/steps.js";
