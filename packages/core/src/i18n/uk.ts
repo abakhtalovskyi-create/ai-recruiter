@@ -1123,7 +1123,7 @@ export const uk: Record<string, string> = {
   "Djinni marks how often a recruiter answers applications. Nobody else shows it, so here the light is exactly their mark.": "Djinni позначає, як часто рекрутер відповідає на відгуки. Більше ніхто такого не показує, тому тут світло повторює саме їхню позначку.",
   "What Djinni says": "Що на Djinni",
   "Where it shows only a date": "Де видно лише дату",
-  "Companies’ own career pages on Greenhouse, Lever and Ashby don’t say how often they answer, and neither do the sites with remote jobs: Himalayas, Remote OK and Jobicy. They do say when the job was opened. People are picked in the first weeks, so a fresh job is a lit window, and one that has been hanging for months is a dark one.": "Кар’єрні сторінки компаній на Greenhouse, Lever і Ashby не кажуть, як часто там відповідають, і сайти з віддаленою роботою теж: Himalayas, Remote OK і Jobicy. Зате кажуть, коли вакансію відкрили. Людей обирають у перші тижні, тому свіжа вакансія для нас світиться, а та, що висить місяцями, темна.",
+  "Companies’ own career pages don’t say how often they answer, and neither do the sites with remote jobs: Himalayas, Remote OK and Jobicy. They do say when the job was opened. People are picked in the first weeks, so a fresh job is a lit window, and one that has been hanging for months is a dark one.": "Кар’єрні сторінки компаній не кажуть, як часто там відповідають, і сайти з віддаленою роботою теж: Himalayas, Remote OK і Jobicy. Зате кажуть, коли вакансію відкрили. Людей обирають у перші тижні, тому свіжа вакансія для нас світиться, а та, що висить місяцями, темна.",
   "When it was opened": "Коли відкрили",
   "Last update {at}.": "Останнє оновлення {at}.",
   "When we update": "Коли оновлюємо",

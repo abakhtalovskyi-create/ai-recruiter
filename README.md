@@ -6,7 +6,7 @@ A candidate-loyal job-search agent: it finds real, open roles that fit, writes a
 
 | Path | What it does | Spec module |
 |---|---|---|
-| `packages/core/src/ingest` | Read-only adapters for the public Greenhouse, Lever and Ashby job-board APIs, normalised to one `Job` shape; `crawl()` with bounded concurrency where one failing board never stops the rest | M3 |
+| `packages/core/src/ingest` | Read-only adapters for the public Greenhouse, Lever, Ashby, Recruitee, Teamtailor and Workable job feeds, normalised to one `Job` shape; `crawl()` with bounded concurrency where one failing board never stops the rest | M3 |
 | `packages/core/src/profile/skills.ts` | Dictionary of canonical digital skills; required vs nice-to-have split | M1, M3 |
 | `packages/core/src/profile/ledger.ts` | Fact-ledger guard: blocks CV lines that cite nothing, cite unconfirmed facts, or add numbers or skills the person never stated | M4 |
 | `packages/core/src/score/ghost.ts` | Explainable ghost-job risk (age, reposts, talent-pool wording, missing salary where the law requires it) | M3 |

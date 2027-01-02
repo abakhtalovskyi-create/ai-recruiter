@@ -51,6 +51,9 @@ export function salaryFromText(text: string): Salary | undefined {
   return { min, max, currency, period: "year" };
 }
 
+/** "Future Openings", "Talent Pool": a place to leave a CV, not a job anyone is hired for now. */
+export const isPool = (title: string): boolean => /\b(?:future (?:openings?|opportunit(?:y|ies)|roles?)|talent (?:pool|community|network)|career opportunities at|(?:open|general|spontaneous|unsolicited) application)\b/i.test(title);
+
 export function jobId(source: string, board: string, externalId: string): string {
   return `${source}:${board}:${externalId}`;
 }
