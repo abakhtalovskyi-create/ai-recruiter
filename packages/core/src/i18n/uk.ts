@@ -1370,6 +1370,8 @@ export const uk: Record<string, string> = {
   "PDF, DOCX or TXT, up to 8 MB, in any language. You can remove your phone, address and date of birth: we don’t need them.": "PDF, DOCX або TXT, до 8 МБ, будь-якою мовою. Телефон, адресу й дату народження можна прибрати: нам вони не потрібні.",
   "I agree that the Claude model will process my CV to write out my experience and skills. <a>How we look after your data</a>": "Погоджуюся, що моє резюме обробить модель Claude, щоб виписати з нього досвід і навички. <a>Як ми бережемо дані</a>",
   "Reading it properly.": "Читаємо детально.",
+  "Your CV is saved and waiting in line.": "Резюме збережено, воно чекає в черзі.",
+  "The AI that reads it is not connected right now, so we can’t say how long it will take. You can close the page: reading starts by itself as soon as the AI is back.": "AI, який його читає, зараз не підключений, тож ми не знаємо, скільки це триватиме. Сторінку можна закрити: читання почнеться саме, щойно AI запрацює.",
   "{secs}It usually takes a few minutes. You can close the page, everything will be saved.": "{secs}Зазвичай це кілька хвилин. Сторінку можна закрити, усе збережеться.",
   "{secs}{secs2} s so far. ": "Минуло {secs}{secs2} с. ",
   "{secs} min ": "{secs} хв ",

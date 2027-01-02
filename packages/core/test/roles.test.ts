@@ -13,6 +13,11 @@ describe("roles", () => {
     ] as const) expect(fits(role, title), `${role} -> ${title}`).toBe(true);
   });
 
+  it("finds work for people who run companies", () => {
+    for (const [role, title] of [["COO", "Operations Director"], ["Operations Director", "Head of Operations"], ["Операційний директор", "Chief Operating Officer"], ["CEO", "Managing Director"]] as const) expect(fits(role, title), `${role} -> ${title}`).toBe(true);
+    for (const [role, title] of [["COO", "Sales Operations Manager"], ["COO", "Product Owner"], ["CEO", "Executive Assistant to the CEO"], ["CEO", "Sales Manager"]] as const) expect(fits(role, title), `${role} -> ${title}`).toBe(false);
+  });
+
   it("does not let a general word bring other professions", () => {
     for (const [role, title] of [
       ["QA Engineer", "Linux Infrastructure Engineer"], ["QA", "Python Developer"], ["Go Developer", "C# Developer"], ["HR Manager", "Project Manager"], ["Python Developer", "Python AQA Engineer"], ["Project Manager", "Product Marketing Manager"],

@@ -45,7 +45,7 @@ docker compose exec web pnpm -s tsx scripts/admin.ts you@example.com
 The admin panel is at `/admin`: product and system status, users, CV queue, vacancies and crawls, payments.
 Without a mail service (below) forgotten passwords go through it too: open the user and create a one-time link.
 
-`./deploy/access.sh you@example.com` does the same and more: it shows the site login, prints the admin link and asks for the Claude token.
+`./deploy/access.sh you@example.com` does the same and more: it shows the site login and prints the admin link, for several people at once if you list them.
 
 First crawl right away, without waiting for the schedule (about 10 minutes; also a button in the admin panel):
 
@@ -60,6 +60,8 @@ No API key is needed for the test phase. On your own computer, signed in to Clau
 ```bash
 claude setup-token
 ```
+
+Or do it all on the server: `./deploy/claude.sh` signs in, saves the token, checks that Claude answers and puts failed CVs back in the queue.
 
 Put the printed token into `.env` as `CLAUDE_CODE_OAUTH_TOKEN` and run `./deploy/setup.sh` again.
 CV parsing and application drafts then go through the Claude Code CLI inside the container
