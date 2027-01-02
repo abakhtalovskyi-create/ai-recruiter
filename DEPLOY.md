@@ -45,6 +45,8 @@ docker compose exec web pnpm -s tsx scripts/admin.ts you@example.com
 The admin panel is at `/admin`: product and system status, users, CV queue, vacancies and crawls, payments.
 Without a mail service (below) forgotten passwords go through it too: open the user and create a one-time link.
 
+`./deploy/access.sh you@example.com` does the same and more: it shows the site login, prints the admin link and asks for the Claude token.
+
 First crawl right away, without waiting for the schedule (about 10 minutes; also a button in the admin panel):
 
 ```bash

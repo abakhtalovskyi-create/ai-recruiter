@@ -13,6 +13,10 @@ services:
   db:
     mem_limit: 512m
 
+  # The shared Caddy does this work.
+  caddy:
+    profiles: [own-caddy]
+
 networks:
   edge:
     external: true
