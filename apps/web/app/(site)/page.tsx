@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { lightBy, replyLevel } from "@air/core";
+import { fieldOf, lightBy, replyLevel } from "@air/core";
 import { REFUND_DAYS } from "@air/db";
 import { CheckVacancy, Proof, Stairwell } from "@/components/landing";
 import { Missing, Notice } from "@/components/notices";
@@ -9,6 +9,7 @@ import { Street } from "@/components/street";
 import { currentUser } from "@/lib/auth";
 import { type Verdict, sampleCheck } from "@/lib/check";
 import { FIELDS, type Spot, market, snowing } from "@/lib/market";
+import { sql } from "@/lib/db";
 import { currentJobs } from "@/lib/jobs";
 import { offer, promised } from "@/lib/pay";
 import { num } from "@/lib/ui";
@@ -20,6 +21,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   const t = await getT();
   const [{ deleted }, user, o, me, jar, promise] = await Promise.all([searchParams, currentUser(), offer(), here(), cookies(), promised()]);
   const m = await market(t, { chosen: jar.get("air_street")?.value, guess: me.country }), { spots, total } = m;
+  // Their field: as they chose it on the street, else as their profile says.
+  const said = jar.get("air_field")?.value, [own] = said === undefined && user ? await sql`select target_roles from profiles where user_id = ${user.id}` : [];
+  const role = (own?.target_roles as string[] | undefined)?.[0], known1 = /^[0-7]$/.test(said ?? "") ? Number(said) : role ? fieldOf({ title: role, department: undefined }) : -1, field = known1 > 7 ? -1 : known1;
   const start = user ? "/app" : "/register", cta = user ? t("To my account") : t("Find my jobs"), active = spots.filter((s) => s.l === 3);
   // Only good examples: nobody asked us to hold a company up as a bad one.
   const fine = active.filter((s) => s.t.length < 34 && (s.by === "fresh" ? (s.d ?? 99) <= 7 : (s.a ?? 0) > 3 && s.a! < 60 && (s.p ?? 99) <= 7) && !/батальйон|бригад|бпла|fpv/i.test(`${s.t} ${s.c}`)), examples: Spot[] = [];
@@ -35,7 +39,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   return (
     <main>
       {deleted && <p className="notice ok" role="status" style={{ margin: 0, borderRadius: 0 }}>{t("All your data has been deleted.")}</p>}
-      <Street {...m} names={FIELDS.map((f) => t(f))} winter={winter}>
+      <Street {...m} names={FIELDS.map((f) => t(f))} field={field} winter={winter}>
         <h1>{rich(t, "Knock where the <em>light is on</em>", { em: (c) => <em>{c}</em> })}</h1>
         <p className="lead">{active.length ? <>{rich(t, "You send one application after another and hear nothing back. Here every window is a real job, and the light is on where it’s worth knocking: <b>{active} of {spots}</b> right now{place}.", { b: (c) => <b className="nowrap">{c}</b>, active: num(t, total.lit), spots: num(t, total.all), place: m.place === "world" ? "" : ` (${m.places.find(([c]) => c === m.place)?.[1]})` })}</> : t("You send one application after another and hear nothing back. Add your CV, and we’ll show you the jobs where the light is on.")}</p>
         <div className="row"><Link className="btn big" href={start}>{cta}</Link><a className="btn quiet" href="#check">{t("Check one job")}</a></div>

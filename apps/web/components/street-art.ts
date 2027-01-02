@@ -6,10 +6,12 @@ export type Light = 0 | 1 | 2 | 3;
 export interface Lodger { id: string; l: Light; g: number }
 export interface Pane { id: string; l: Light; x: number; y: number; w: number; h: number }
 export interface House { g: number; x: number; w: number; top: number; n: number; lit: number }
-export interface Street { width: number; height: number; ground: number; panes: Pane[]; houses: House[]; paint: (c: CanvasRenderingContext2D, from?: number, to?: number, lights?: boolean) => void }
+export interface Street { width: number; height: number; ground: number; panes: Pane[]; houses: House[]; /** With "mine" all the other houses step back into the night. */ paint: (c: CanvasRenderingContext2D, from?: number, to?: number, lights?: boolean, mine?: number) => void }
 
 export const LAMP = ["#ffd268", "#ffc04f", "#ffdf91", "#ffcb7a", "#ffb84a"];
 const PX = 25, PY = 31, WW = 15, WH = 19;
+/** The band above the ground floor where the sign of the field hangs. */
+export const BOARD = 64;
 
 export const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; };
 const seeded = (seed: number) => { let a = (seed * 4294967296) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -93,26 +95,31 @@ function door(c: C, x: number, y: number, frame: string, col: string) {
   box(c, x - 6, y - 40, 38, 5, frame); box(c, x - 3, y - 35, 32, 35, "#101830"); box(c, x, y - 32, 26, 32, col); box(c, x + 12.4, y - 32, 1.2, 32, "#0d1428"); box(c, x + 3, y - 28, 7, 10, "#ffce6e"); box(c, x + 16, y - 28, 7, 10, "#ffce6e"); disc(c, x + 9.8, y - 14, 1.3, "#f0d9a8"); disc(c, x + 13, y - 44, 3.2, "#ffe7ae");
 }
 
-export function buildStreet(people: Lodger[], o: { height: number; /** How much of the top belongs to the words. */ clear?: number; /** On a wide screen the words stand on the left only: houses behind them stay lower. */ words?: { w: number; h: number }; /** Pavement below the houses. */ front?: number; left?: number; winter?: boolean; /** What is written above the shops, in the reader's language. */ signs?: string[]; only?: number[] }): Street {
+export function buildStreet(people: Lodger[], o: { height: number; /** How much of the top belongs to the words. */ clear?: number; /** On a wide screen the words stand on the left only: houses behind them stay lower. */ words?: { w: number; h: number }; /** Pavement below the houses. */ front?: number; left?: number; winter?: boolean; /** What is written above the shops, in the reader's language. */ signs?: string[]; only?: number[]; /** The reader's own field: its house stands where the first screen shows it. */ mine?: number; /** How wide the sign of each field is: a house is never narrower than its sign. */ boards?: number[] }): Street {
   const signs = o.signs ?? ["COFFEE", "BAKERY", "FLOWERS", "SHOE REPAIR", "BOOKS", "TEA", "RECORDS"];
-  const H = o.height, ground = H - (o.front ?? 58), winter = !!o.winter, panes: Pane[] = [], houses: House[] = [], jobs: [number, number, (c: C, lights: boolean) => void][] = [], after: [number, (c: C) => void][] = [];
-  const room = Math.max(4, Math.floor((ground - 54 - Math.max(96, (o.clear ?? 0) + 24)) / PY));
-  const under = (x: number) => (o.words && x < o.words.w ? Math.min(room, Math.max(3, Math.floor((ground - 54 - o.words.h - 44) / PY))) : room);
+  const H = o.height, ground = H - (o.front ?? 58), winter = !!o.winter, panes: Pane[] = [], houses: House[] = [], jobs: [number, number, (c: C, lights: boolean, dim: boolean) => void, number][] = [], after: [number, (c: C) => void][] = [];
+  const room = Math.max(4, Math.floor((ground - 54 - BOARD - Math.max(96, (o.clear ?? 0) + 24)) / PY));
+  const under = (x: number) => (o.words && x < o.words.w ? Math.min(room, Math.max(2, Math.floor((ground - 54 - BOARD - o.words.h - 62) / PY))) : room);
   let x = o.left ?? 46;
   // Low houses go first and make room for the words, the tall ones stand further on.
   const left = ORDER.filter((g) => (!o.only || o.only.includes(g)) && people.some((p) => p.g === g));
   while (left.length) {
-    const low = o.words && x < o.words.w - 40 ? left.findIndex((g) => LOW.includes(g)) : 0, g = left.splice(Math.max(0, low), 1)[0]!, room = under(x);
+    const low = o.words && x < o.words.w - 40 ? left.findIndex((g) => LOW.includes(g)) : 0, own = o.mine === undefined ? -1 : left.indexOf(o.mine), behind = !!o.words && x < o.words.w - 40;
+    // Behind the words a house is half hidden, so the reader's own one waits for the open part of the street.
+    const next = own < 0 ? Math.max(0, low) : !behind ? own : left.length === 1 ? 0 : left.findIndex((g, i) => i !== own && (LOW.includes(g) || !left.some((v, j) => j !== own && LOW.includes(v))));
+    const g = left.splice(next, 1)[0]!, room = under(x);
     const all = people.filter((p) => p.g === g).sort((a, b) => hash(a.id) - hash(b.id)), n = all.length, k = LOOK[g]!;
     const R = seeded(hash(`house${g}`)), lit = all.filter((p) => p.l === 3).length;
     let floors = Math.min(k.floors, room, Math.max(2, Math.ceil(Math.sqrt(n * (k.kind === "glass" ? 2 : 1))) + 1));
     if (k.kind === "stucco" || k.kind === "gable" || k.kind === "walkup") floors = Math.min(k.floors, room, Math.max(2, Math.ceil(n / 4)));
-    const cols = Math.max(3, Math.ceil(n / floors)), pad = k.kind === "glass" ? 9 : 14, w = cols * PX + pad * 2, plinth = k.kind === "shop" ? 52 : 48, top = ground - plinth - floors * PY - 6, X = x;
+    const pad = k.kind === "glass" ? 9 : 14, cols = Math.max(3, Math.ceil(n / floors), Math.ceil(((o.boards?.[g] ?? 0) + 20 - pad * 2) / PX));
+    floors = Math.max(2, Math.min(floors, Math.ceil(n / cols)));
+    const w = cols * PX + pad * 2, plinth = k.kind === "shop" ? 52 : 48, top = ground - plinth - BOARD - floors * PY - 6, X = x;
     houses.push({ g, x: X, w, top, n, lit });
     const mine: Pane[] = all.map((p, i) => ({ id: p.id, l: p.l, x: X + pad + (i % cols) * PX + (PX - WW) / 2, y: top + 9 + Math.floor(i / cols) * PY + (PY - WH) / 2 - 3, w: WW, h: WH }));
     panes.push(...mine);
     const empty = floors * cols - n;
-    jobs.push([X - 30, X + w + 30, (c, lights) => {
+    jobs.push([X - 30, X + w + 30, (c, lights, dim) => {
       const late: (() => void)[] = [], sn = (x: number, y: number, w: number, t?: number) => late.push(() => snow(c, x, y, w, t));
       const r = seeded(hash(`paint${g}`)), wide = X + w;
       // Roofs first: they give each house its own face against the sky.
@@ -120,6 +127,8 @@ export function buildStreet(people: Lodger[], o: { height: number; /** How much 
       if (k.kind === "gable") { const m = Math.max(1, Math.round(cols / 5)), q = w / m; for (let i = 0; i < m; i++) { const u = X + i * q, col = ["#a9634c", "#5b7f86", "#c49a55", "#80586f"][i % 4]!, h = [40, 26, 48, 32][i % 4]!; if (i % 2) { poly(c, "#39283a", u - 3, top + 2, u + 8, top - h, u + q - 8, top - h, u + q + 3, top + 2); if (winter) sn(u + 10, top - h, q - 20, 4); } else { poly(c, col, u, top + 2, u, top - 12, u + q * 0.22, top - 12, u + q * 0.3, top - h, u + q * 0.7, top - h, u + q * 0.78, top - 12, u + q, top - 12, u + q, top + 2); poly(c, k.frame, u + q * 0.28, top - h, u + q * 0.5, top - h - 13, u + q * 0.72, top - h); if (winter) sn(u + q * 0.3, top - h - 7, q * 0.4, 4); } } }
       if (k.kind === "deco") {
         box(c, X - 5, top - 7, w + 10, 8, k.frame); const m = X + w / 2, tiers: [number, number][] = [[w * 0.7, 44], [w * 0.46, 50], [w * 0.24, 34]]; let y = top - 7;
+        // On a phone the spire must not reach into the words.
+        while (o.clear && tiers.length > 1 && top - 59 - tiers.reduce((q, [, th]) => q + th, 0) < o.clear + 6) tiers.pop();
         for (const [tw, th] of tiers) { box(c, m - tw / 2, y - th, tw, th + 1, k.wall); box(c, m + tw / 2 - tw * 0.08, y - th, tw * 0.08, th, k.shade); for (let u = m - tw / 2 + 5; u < m + tw / 2 - 4; u += 11) { box(c, u, y - th - 5, 4, th + 3, k.frame); } box(c, m - tw / 2 - 3, y - th - 2, tw + 6, 4, k.frame); if (winter) { const a = m - tw / 2 - 2, q = y - th - 2; sn(a, q, tw + 4, 4); } y -= th; }
         poly(c, k.frame, m - 7, y, m, y - 34, m + 7, y); line(c, "#f1d48a", 2, m, y - 52, m, y - 28); const dial = top - 7 - 44 - 25; late.push(() => { disc(c, m, dial, 16, k.frame); disc(c, m, dial, 13.5, "#fff3d6"); line(c, "#5a3a22", 1.8, m, dial, m, dial - 9); line(c, "#5a3a22", 1.8, m, dial, m + 7, dial + 3); });
       }
@@ -154,7 +163,8 @@ export function buildStreet(people: Lodger[], o: { height: number; /** How much 
       // A sign that never sleeps.
       if (k.kind === "neon") { const y = top + 16, z = c.createRadialGradient(X - 4, y + 34, 4, X - 4, y + 34, 64); z.addColorStop(0, "rgba(244,110,140,.5)"); z.addColorStop(1, "rgba(244,110,140,0)"); c.fillStyle = z; c.fillRect(X - 68, y - 30, 128, 128); box(c, X - 14, y, 22, 68, "#2b1426"); c.strokeStyle = "#ff8fa6"; c.lineWidth = 1.6; c.strokeRect(X - 12, y + 2, 18, 64); c.fillStyle = "#ffe3ea"; c.font = "800 15px 'Fixel Text', sans-serif"; c.textBaseline = "middle"; c.textAlign = "center"; [..."24H"].forEach((a, i) => c.fillText(a, X - 3, y + 14 + i * 20)); c.textAlign = "left"; }
       for (let i = 0; i < w / 130; i++) if (k.kind !== "glass") dish(c, X + pad + Math.floor(r() * cols) * PX - 1, top + 20 + Math.floor(r() * (floors - 1)) * PY);
-    }]);
+      if (dim) { c.globalCompositeOperation = "source-atop"; c.fillStyle = "rgba(15,22,52,.62)"; c.fillRect(X - 30, top - 220, w + 60, ground - top + 220); c.globalCompositeOperation = "source-over"; }
+    }, g]);
     const gap = [58, 84, 66, 96, 74, 90, 70, 80, 60][ORDER.indexOf(g)]!, a = X + w, kind = ORDER.indexOf(g) % 4;
     after.push([a + gap / 2, (c) => {
       const m = a + gap / 2, at = ORDER.indexOf(g);
@@ -168,8 +178,8 @@ export function buildStreet(people: Lodger[], o: { height: number; /** How much 
   const width = x + 10;
   return {
     width, height: H, ground, panes, houses,
-    paint: (c, from = 0, to = width, lights = true) => {
-      for (const [l, r, f] of jobs) if (r > from && l < to) f(c, lights);
+    paint: (c, from = 0, to = width, lights = true, mine = -1) => {
+      for (const [l, r, f, g] of jobs) if (r > from && l < to) f(c, lights, mine >= 0 && mine !== g);
       const front = H - ground;
       box(c, from, ground, to - from, front, "#1a2440"); box(c, from, ground, to - from, 5, winter ? "#dfe7f7" : "#2c3a5e"); box(c, from, ground + 24, to - from, 4, "#0f1730"); box(c, from, ground + 28, to - from, H, "#0c1328");
       if (winter) { c.fillStyle = "#c9d5ee"; c.globalAlpha = 0.55; for (let i = Math.floor(from / 46) - 1; i < to / 46 + 1; i++) { c.beginPath(); c.ellipse(i * 46 + 12, ground + 26, 30 + (((i % 4) + 4) % 4) * 7, 3.4, 0, 0, 7); c.fill(); } c.globalAlpha = 1; }

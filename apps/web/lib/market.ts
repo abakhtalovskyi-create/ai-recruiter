@@ -1,5 +1,5 @@
 import "server-only";
-import { type Job, type LightBy, type Places, type ReplyLevel, COUNTRIES, countryName, lightBy, jobPlaces, replyLevel } from "@air/core";
+import { type Job, type LightBy, type Places, type ReplyLevel, COUNTRIES, countryName, fieldOf, lightBy, jobPlaces, replyLevel } from "@air/core";
 import { currentJobs } from "./jobs";
 import { salary } from "./ui";
 import { msg } from "@air/core/src/i18n/t";
@@ -9,16 +9,6 @@ import type { W } from "@/lib/t";
 export interface Spot { id: string; t: string; c: string; u: string; l: ReplyLevel; by: LightBy; a: number | null; g: number; s: string | null; /** Days since the last reply. */ p: number | null; /** Days since it was opened. */ d: number | null }
 
 export const FIELDS = [msg("Engineering"), msg("Testing"), msg("Design"), msg("Data & analytics"), msg("Management"), msg("Marketing"), msg("Sales"), "HR", msg("Other")] as const;
-const FIELD: [RegExp, number][] = [
-  [/\b(qa|test|aqa)/i, 1], [/design|ux|ui\b/i, 2], [/data|analyst|analytics|\bml\b|\bai\b/i, 3], [/project|product|manager|scrum|owner|lead gen/i, 4],
-  [/marketing|seo|ppc|content|smm|media/i, 5], [/sales|business dev|account/i, 6], [/\bhr\b|recruit|talent/i, 7],
-  [/python|java|node|php|\.net|c#|react|fullstack|full stack|front|back|devops|sre|ruby|golang|\bgo\b|rust|ios|android|flutter|engineer|developer|unity|c\+\+/i, 0],
-];
-const BY_CATEGORY: Record<string, number> = { "Product Manager": 4, "Project Manager": 4, "Business Analyst": 3, "Data Science": 3, Marketing: 5, Sales: 6, HR: 7, Design: 2, QA: 1, "QA Automation": 1 };
-export function fieldOf(j: Pick<Job, "title" | "department">): number {
-  const c = j.department ?? "";
-  return BY_CATEGORY[c] ?? (c ? FIELD.find(([re]) => re.test(c))?.[1] : undefined) ?? FIELD.find(([re]) => re.test(j.title))?.[1] ?? 8;
-}
 
 export const daysSince = (d?: string | null) => (d ? Math.max(0, Math.floor((Date.now() - Date.parse(d)) / 86_400_000)) : null);
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
