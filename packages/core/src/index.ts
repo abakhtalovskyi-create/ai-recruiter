@@ -6,6 +6,7 @@ export * from "./prices.js";
 export * from "./ingest/index.js";
 export * from "./profile/skills.js";
 export { ROLES, ROLE_CHOICES, type RoleRead, readTitle, roleRead } from "./profile/roles.js";
+export * from "./profile/field.js";
 export * from "./profile/asks.js";
 export * from "./profile/digital.js";
 export * from "./score/fits.js";
