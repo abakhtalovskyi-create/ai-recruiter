@@ -30,6 +30,10 @@ For a closed test start it as `PRIVATE=1 ./deploy/setup.sh <domain>`: the whole 
 (`SITE_LOGIN` in `.env`) and tells search engines to stay away. Payment webhooks do not pass either, so empty `SITE_LOGIN`
 and run the script again before selling.
 
+On a server where one Caddy serves several projects (our server-2, `/srv/edge`), run the setup once, add
+`COMPOSE_FILE=docker-compose.yml:deploy/edge.yml` to `.env`, run it again, copy `deploy/recruiter.caddy` to `/srv/edge/sites/`
+and reload that Caddy.
+
 Open `https://<DOMAIN>`. Caddy gets the certificate by itself.
 
 Make yourself an administrator. The command prints a one-time link to set the password:
