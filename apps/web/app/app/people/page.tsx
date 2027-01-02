@@ -16,7 +16,7 @@ export const generateMetadata = async (): Promise<Metadata> => ({ title: (await 
 export default async function People() {
   const t = await getT(), user = await requireUser(), [p, friends, apps, jobs] = await Promise.all([loadProfile(sql, user.id), friendsOf(sql, user.id), listApplications(sql, user.id), currentJobs()]);
   const ready = !!p?.facts.some((f) => f.confirmed), { items, decisions } = ready ? await rankedFor(p!) : { items: [], decisions: new Map() };
-  const sent = new Set(apps.map((a) => a.jobId)), mine = new Map<string, Job[]>(), open = new Map<string, number>(), known = new Set(friends.map((f) => companyKey(f.company)));
+  const sent = new Set(apps.map((a) => a.jobId)), mine = new Map<string, Job[]>(), open = new Map<string, number>(), went = new Set(apps.map((a) => companyKey(a.company))), known = new Set(friends.map((f) => companyKey(f.company)));
   const fits = items.filter((x) => tier(x.job, x.match) !== "maybe" && decisions.get(x.job.id)?.decision !== "skip" && !sent.has(x.job.id)).map((x) => x.job);
   for (const j of fits) { const k = companyKey(j.company); mine.set(k, [...(mine.get(k) ?? []), j]); }
   for (const j of jobs) { const k = companyKey(j.company); open.set(k, (open.get(k) ?? 0) + 1); }
@@ -36,6 +36,7 @@ export default async function People() {
           const k = companyKey(f.company), jobs = mine.get(k) ?? [], n = open.get(k) ?? 0, job = jobs[0];
           return <Asking key={f.id} list id={f.id} name={`${f.name}, ${f.company}`} status={f.status} jobId={job?.id} text={askText(t, { name: f.name, from: f.from, company: f.company, job: job && { title: job.title, url: job.url } })}
             note={<p className="muted">{job ? <>{t("For you there:")} {jobs.slice(0, 3).map((j, i) => <span key={j.id}>{i > 0 && ", "}<Link href={jobHref(j.id)}>{j.title}</Link></span>)}</>
+              : went.has(k) ? t("You’ve applied there already. Ask them to say a word for you.")
               : n ? t("{n, plural, one{# open job} other{# open jobs}} there, none of them close to you. Ask who to talk to.", { n }) : t("We don’t see open jobs of this company. They may still know who is hiring.")}</p>} />;
         })}</section>}
 

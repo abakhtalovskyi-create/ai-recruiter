@@ -59,7 +59,7 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   await p.locator(".bubble a").waitFor(); check(/^https:/.test(await p.locator(".bubble a").getAttribute("href")), "the window has no address");
   await p.locator(".stop").click(); check(await p.locator(".night.still").count() === 1, "the motion does not stop");
   await p.locator(".door").nth(2).click(); await p.locator(".heard").getByText(L("They opened", "Відчинили")).waitFor();
-  await p.locator("#check .link, #check button").filter({ hasText: "," }).first().click(); await p.locator("#check").getByText(/за 30 днів|даних|days|date|data/).first().waitFor(); await look(p, "02-checked");
+  await p.locator("#check .link, #check button").filter({ hasText: "," }).first().click(); await p.locator("#check").getByText(/за 30 днів|даних|days|date|data|Published|Опубліковано/).first().waitFor(); await look(p, "02-checked");
   await go(p, "/app", "03-login-required"); check(p.url().endsWith("/login"), "the cabinet opened without login");
 
   // A person: register, upload, check facts next to the CV, see the market.

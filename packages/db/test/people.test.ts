@@ -16,7 +16,7 @@ beforeAll(async () => {
   sql = postgres(u.toString(), { max: 2, onnotice: () => {} });
   await migrate(sql, { authStub: true });
   await saveJobs(sql, parseDjinniList(readFileSync(new URL("../../core/test/fixtures/djinni-list.html", import.meta.url), "utf8")), ago(60));
-  [job] = await sql<{ id: string; company: string }[]>`select id, company from jobs where company is not null order by id limit 1` as never;
+  job = (await sql<{ id: string; company: string }[]>`select id, company from jobs order by id limit 1`)[0]!;
   for (let i = 1; i <= 30; i++) await sql`insert into auth.users (id, email) values (${id(i)}, ${`p${i}@example.test`})`;
 });
 afterAll(async () => { await sql?.end(); await admin?.unsafe(`drop database if exists ${name} with (force)`); await admin?.end(); });
