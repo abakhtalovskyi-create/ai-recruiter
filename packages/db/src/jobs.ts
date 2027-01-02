@@ -89,6 +89,11 @@ export async function closeStale(sql: Sql, source: string, days: number, now = n
   return r.count;
 }
 
+/** Takes down the jobs whose site named a last day, once it has passed. */
+export async function closeExpired(sql: Sql, source: string, now = new Date()): Promise<number> {
+  return (await sql`update jobs set closed_at = ${now} where source = ${source} and closed_at is null and (signals->>'expiresAt')::timestamptz <= ${now}`).count;
+}
+
 /** A company board lists everything it has, so what is not on it any more is closed. */
 export async function closeMissing(sql: Sql, source: string, board: string, ids: string[], now = new Date()): Promise<number> {
   return (await sql`update jobs set closed_at = ${now} where source = ${source} and board = ${board} and closed_at is null and not (id = any(${ids}))`).count;
@@ -138,14 +143,14 @@ export function rowToJob(r: JobRow): Job {
   }, { required: r.required_skills, nice: r.nice_skills });
 }
 
-/** Open jobs seen within `days`, one per company+title (Djinni preferred over DOU). */
+/** Open jobs seen within `days`, one per company+title: Djinni shows replies, a company's own page is first-hand, job sites that retell come last. */
 export async function openJobs(sql: Sql, opts: { days?: number; now?: Date } = {}): Promise<Job[]> {
   const now = opts.now ?? new Date();
   const since = new Date(now.getTime() - (opts.days ?? 30) * 86_400_000);
   const rows = await sql<JobRow[]>`
     select distinct on (dedupe_key) * from jobs
     where closed_at is null and last_seen_at >= ${since}
-    order by dedupe_key, (source = 'djinni') desc, last_seen_at desc`;
+    order by dedupe_key, (source = 'djinni') desc, (source in ('greenhouse','lever','ashby')) desc, last_seen_at desc`;
   return rows.map(rowToJob);
 }
 

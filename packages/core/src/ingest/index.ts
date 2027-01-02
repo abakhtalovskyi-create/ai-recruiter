@@ -5,6 +5,7 @@ import { lever } from "./lever.js";
 export * from "./djinni.js";
 export * from "./dou.js";
 export * from "./jooble.js";
+export * from "./feeds.js";
 import type { Job, Source } from "../types.js";
 
 export const adapters: Record<"greenhouse" | "lever" | "ashby", Adapter> = { greenhouse, lever, ashby };

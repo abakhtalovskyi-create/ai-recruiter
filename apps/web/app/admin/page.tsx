@@ -15,7 +15,7 @@ import { getT } from "@/lib/i18n";
 
 const ACTION: Record<string, string> = {
   reset_link: msg("link for a new password"), block: msg("access closed"), unblock: msg("access opened"), delete_user: msg("person deleted"), cv_retry: msg("CV is in the queue again"), cv_retry_all: msg("all failed CVs are in the queue again"),
-  cv_open: msg("CV opened"), cv_by_hand: msg("CV parsed by hand"), crawl_djinni: msg("Djinni crawl started"), enrich_djinni: msg("reply ratings update started"), crawl_boards: msg("company pages crawl started"), crawl_jooble: msg("Jooble crawl started"), query: msg("crawl query changed"), refund: msg("money returned"), close_job: msg("job removed"),
+  cv_open: msg("CV opened"), cv_by_hand: msg("CV parsed by hand"), crawl_djinni: msg("Djinni crawl started"), enrich_djinni: msg("reply ratings update started"), crawl_boards: msg("company pages crawl started"), crawl_feeds: msg("job sites crawl started"), crawl_jooble: msg("Jooble crawl started"), query: msg("crawl query changed"), refund: msg("money returned"), close_job: msg("job removed"),
 };
 const LLM: Record<string, string> = { api: msg("with an API key"), cli: msg("with a Claude subscription"), none: msg("not set up") };
 const old = (d: Date | null | undefined, hours: number) => !d || Date.now() - d.getTime() > hours * 3_600_000;
