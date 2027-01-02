@@ -2,6 +2,7 @@
 const P = {
   today: <><path d="M3.5 5h13v11.5h-13z" /><path d="M3.5 8.5h13M7 2.8V6M13 2.8V6" /><path d="m7.3 12.6 1.9 1.8 3.6-3.7" /></>,
   jobs: <><path d="M3 4.5h9M3 10h6M3 15.5h9" /><circle cx="15.6" cy="10" r="1.9" fill="currentColor" /></>,
+  path: <><path d="M4 17c0-4 12-3 12-7.500S8 6.500 8 3.500" /><circle cx="8" cy="3.500" r="1.300" fill="currentColor" /><circle cx="4" cy="17" r="1.300" fill="currentColor" /></>,
   apps: <><path d="M17 3 8.6 11.4M17 3l-5.2 14-3.2-5.6L3 8.2z" /></>,
   report: <><path d="M3 17V3M3 17h14" /><circle cx="7.4" cy="12.6" r="1.4" /><circle cx="11.2" cy="8.8" r="1.4" /><circle cx="15.2" cy="5" r="1.9" fill="currentColor" /></>,
   me: <><circle cx="10" cy="6.6" r="3.3" /><path d="M3.6 17c.6-3.7 3.2-5.6 6.4-5.6s5.8 1.9 6.4 5.6" /></>,
