@@ -421,3 +421,7 @@ summary { min-height:44px; padding:11px 0; line-height:1.4; cursor:pointer; }
   .weeks { gap:6px; } .weeks i { width:22px; height:29px; }
 }
 .read-me h3 { font:700 19px/1.25 var(--display); margin:22px 0 4px; } .read-me .todo h3 { margin:0; } .read-me > p, .read-me p { max-width:72ch; }
+
+/* People the person knows. */
+.friend-new { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; align-items:end; width:100%; max-width:900px; } .friend-new label { margin-top:0; } .friend-new :is(input,select) { width:100%; } .friend-new .notice { grid-column:1/-1; margin:0; }
+.fresh.friend { background:var(--go-2); color:#00482f; }

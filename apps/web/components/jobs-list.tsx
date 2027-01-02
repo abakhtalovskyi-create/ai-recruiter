@@ -102,7 +102,7 @@ export function JobsFrame({ rows, children }: { rows: Row[]; children: React.Rea
                   <ReplyMark level={r.level} by={r.by} />
                   <h3>{r.title}</h3>
                   <small>{r.company}, {r.where}</small>{r.pay && <span className="pay">{r.pay}</span>}
-                  <small><b>{r.line}</b>. {r.fit} {r.age < 1 && <span className="fresh">{t("new")}</span>}{r.sent && <span className="fresh">{t("sent")}</span>}</small>
+                  <small><b>{r.line}</b>. {r.fit} {r.age < 1 && <span className="fresh">{t("new")}</span>}{r.friend && <span className="fresh friend">{t("{name} works there", { name: r.friend })}</span>} {r.sent && <span className="fresh">{t("sent")}</span>}</small>
                 </Link>
               ))}
             </section>

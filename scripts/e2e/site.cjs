@@ -12,7 +12,7 @@ const { chromium, devices } = require("playwright");
 const { join } = require("node:path"), { createHmac } = require("node:crypto");
 
 const BASE = process.env.BASE ?? "http://localhost:3000", { SHOTS, AXE, SPEAK = "en" } = process.env, uk = SPEAK === "uk";
-const L = (en, ua) => (uk ? ua : en), at = (path) => (uk && /^\/(|register|login|privacy)$/.test(path) ? `/uk${path}` : path);
+const L = (en, ua) => (uk ? ua : en), at = (path) => (uk && /^\/(|register|login|privacy|results)$/.test(path) ? `/uk${path}` : path);
 const CV = join(__dirname, "../concierge/sample/cv.txt");
 const problems = [], stamp = Date.now(), iphone = { ...devices["iPhone 13"], defaultBrowserType: undefined };
 let step = "";
@@ -78,6 +78,17 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   await press(p, L("Show my market", "Показати мій ринок")); await p.waitForURL("**/app/report"); await look(p, "13-report");
   await go(p, "/app", "14-overview");
 
+  // Somebody they know works where there is a job: the list, the vacancy and the overview all say so, and the words are ready.
+  await go(p, "/app/people", "14-people");
+  const firm = await p.locator(".line b").first().innerText();
+  await p.getByLabel(L("Name", "Ім’я"), { exact: true }).fill("Іра"); await p.getByLabel(L("Where they work now", "Де працює тепер")).fill(firm.toUpperCase()); await press(p, L("Add", "Додати"));
+  await toast(p, L("Added", "Додано")); const ira = p.locator(".todo", { hasText: "Іра" }); await ira.getByText(L("For you there:", "Для тебе там:")).waitFor(); await look(p, "14-people-added");
+  await go(p, "/app", "14-overview-people"); check(await p.locator(".todo", { hasText: "Іра" }).count() === 1, "the overview does not mention the acquaintance");
+  await go(p, "/app/jobs", "15-jobs"); await p.locator(".fresh.friend").first().waitFor();
+  await go(p, "/app/people", "14-people"); await ira.getByRole("link").first().click(); await p.locator("#inside").getByRole("button", { name: L("Show the text", "Показати текст") }).click(); await p.locator("#inside .speech").waitFor(); await look(p, "14-inside");
+  await press(p, L("I’ve written to them", "Повідомлення надіслано")); await p.locator("#inside").getByRole("button", { name: L("They helped", "Допомогли") }).waitFor();
+  await go(p, "/results", "14-results");
+
   // Vacancies: save, refuse with a reason, take it back, search.
   await go(p, "/app/jobs", "15-jobs");
   const before = await amount(p, L("New", "Нові")); check(before > 3, `only ${before} vacancies matched`);
@@ -112,7 +123,7 @@ const check = (ok, what) => { if (!ok) problems.push(`${step}: ${what}`); };
   // The same pages on a phone.
   const m = await open(iphone);
   await m.context().addCookies(await p.context().cookies());
-  for (const [path, name] of [["/", "home"], ["/app", "overview"], ["/app/jobs", "jobs"], [new URL(first).pathname, "job"], ["/app/applications", "applications"], ["/app/report", "report"], ["/app/profile", "profile"], ["/app/cv", "cv"], ["/app/cv/check", "facts"], ["/app/settings", "settings"], ["/app/billing", "billing"], ["/privacy", "privacy"]]) await go(m, path, `m-${name}`);
+  for (const [path, name] of [["/", "home"], ["/app", "overview"], ["/app/jobs", "jobs"], [new URL(first).pathname, "job"], ["/app/applications", "applications"], ["/app/people", "people"], ["/results", "results"], ["/app/report", "report"], ["/app/profile", "profile"], ["/app/cv", "cv"], ["/app/cv/check", "facts"], ["/app/settings", "settings"], ["/app/billing", "billing"], ["/privacy", "privacy"]]) await go(m, path, `m-${name}`);
   // Between a phone and a desk: pictures must fit, whatever the width.
   const t = await open({ viewport: { width: 820, height: 1100 } });
   await t.context().addCookies(await p.context().cookies());

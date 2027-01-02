@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { type ProofProfile, GOOD_FIT, advice, blockText, fitLine, ghostScore, interviewPrep, isFeed, lightBy, match, replyLevel, replyLine, signalText, skillName, tier } from "@air/core";
-import { decisionMap, loadDraft, rowToJob } from "@air/db";
+import { type ProofProfile, GOOD_FIT, advice, askText, blockText, companyKey, fitLine, ghostScore, interviewPrep, isFeed, lightBy, match, replyLevel, replyLine, signalText, skillName, tier } from "@air/core";
+import { decisionMap, friendsOf, loadDraft, ourReplies, rowToJob } from "@air/db";
 import { sql } from "@/lib/db";
 import { confirmedOnly } from "@/lib/draft";
 import { myAccess, payInfo } from "@/lib/pay";
+import { lookUp } from "@/lib/href";
 import { conditions } from "@/lib/rows";
 import { APP_STATUS, SOURCE, WORKPLACE, ago, day, salary } from "@/lib/ui";
+import { AddFriend, Asking } from "./friends";
 import { Icon } from "./icons";
 import { Fold, JobRoom, Letter, TopBar } from "./job-room";
 import { ReplyMark } from "./reply";
@@ -22,7 +24,8 @@ export async function JobDetail({ id, p, userId, preview, auto = false }: { id: 
   if (!row) notFound();
   const job = rowToJob(row as never), mine = confirmedOnly(p);
   const m = match(mine, job), g = ghostScore(job, { now: new Date() }), level = replyLevel(job), n = job.signals?.applications30d;
-  const [draft, [app], decisions, a] = await Promise.all([loadDraft(sql, userId, id), sql<{ status: string; submitted_at: Date | null }[]>`select status, submitted_at from applications where user_id = ${userId} and job_id = ${id}`, decisionMap(sql, userId), myAccess(userId)]);
+  const [draft, [app], decisions, a, friends, ours] = await Promise.all([loadDraft(sql, userId, id), sql<{ status: string; submitted_at: Date | null }[]>`select status, submitted_at from applications where user_id = ${userId} and job_id = ${id}`, decisionMap(sql, userId), myAccess(userId), friendsOf(sql, userId), ourReplies(sql, job.company)]);
+  const inside = friends.filter((f) => companyKey(f.company) === companyKey(job.company)), over = app && ["offer", "rejected", "withdrawn"].includes(app.status);
   const counted = a.plan === "free", info = counted ? await payInfo(userId) : null;
   const talking = app && ["viewed", "screen", "interview", "final"].includes(app.status);
   const fact = new Map(mine.facts.map((f) => [f.id, f.text])), skill = new Map(mine.skills.map((s) => [s.key, s]));
@@ -56,6 +59,17 @@ export async function JobDetail({ id, p, userId, preview, auto = false }: { id: 
         <p className="small">{answered && `${answered}. `}{g.band !== "low" && odd.map((s) => dot(signalText(t, s))).join(" ")}</p>
       </section>
       <p className="muted small src">{rich(t, "Data from {source}, checked {last_seen_at}. <a>How we know</a>", { source: isFeed(job.source) ? /* These sites ask for a plain link, without nofollow or a hidden referrer. */ <a href={job.url} target="_blank" rel="noopener">{SOURCE[job.source]}</a> : SOURCE[job.source] ?? t("the company’s site"), last_seen_at: ago(t, row.last_seen_at), a: (c) => <Link href={t.to("/how")}>{c}</Link> })}</p>
+
+      {ours && <p className="muted small src">{t("{answered} of {people} people who applied to this company through us got an answer.", { answered: ours.answered, people: ours.people })}</p>}
+
+      {!row.closed_at && !over && (inside.length > 0 || fits) && (
+        <section className="part" id="inside">
+          <h2>{inside.length ? t("{name} works there", { name: inside[0]!.name }) : t("Do you know anyone there?")}</h2>
+          <p className="muted">{inside.length ? t("Write to them before you apply: a word from inside goes round the queue.") : t("People who come with a recommendation get to an interview far more often than those who only apply.")}</p>
+          {inside.map((f) => <Asking key={f.id} id={f.id} name={f.name} note="" status={f.status} jobId={id} text={askText(t, { name: f.name, from: f.from, company: job.company, job: { title: job.title, url: job.url } })} />)}
+          <div className="row" style={{ marginTop: 12 }}><AddFriend company={job.company} more={inside.length > 0} /><a className="btn quiet sm" href={lookUp(job.company)} target="_blank" rel="noopener noreferrer">{t("Look on LinkedIn")}</a></div>
+        </section>
+      )}
 
       {prep && (
         <section className="part" id="interview">
