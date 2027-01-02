@@ -1,4 +1,4 @@
-/** The two who walk through the site: a person looking for work, and a cat called Офер. Flat shapes, drawn by hand. */
+/** The two who walk through the site: a person looking for work, and a cat called Офер. The person is drawn by hand, the cat is 3D. */
 
 /** Seen from behind, because the one looking at all those windows is the reader. */
 export function Walker({ winter = true }: { winter?: boolean }) {
@@ -26,38 +26,14 @@ export function Walker({ winter = true }: { winter?: boolean }) {
   );
 }
 
-const FUR = "#ee9440", DARK = "#c96f24", INK = "#2b1720";
 export type Pose = "sit" | "sleep" | "peek" | "front";
+/** Rendered from the 3D model in design/offer: [file, width, height]. */
+const POSES: Record<Pose, [string, number, number]> = { sit: ["back", 367, 500], sleep: ["sleep", 469, 314], peek: ["peek", 325, 237], front: ["front", 375, 499] };
 /** Офер. Everybody is looking for him. */
 export function Cat({ pose = "sit", size = 60 }: { pose?: Pose; size?: number }) {
-  if (pose === "sleep") return (
-    <svg className="cat" viewBox="0 0 120 62" width={size * 2} aria-hidden="true">
-      <path d="M12 52Q6 20 48 14q46-6 58 22q6 18-14 20z" fill={FUR} /><path d="M58 13q-3 9 2 16M72 15q-2 9 3 15M86 21q-3 7 1 13" stroke={DARK} strokeWidth="5" strokeLinecap="round" fill="none" />
-      <path d="M96 56q22-2 18-18q-2-7-7-3q4 12-16 14z" fill={DARK} /><path className="breath" d="M10 40l2-19l11 8h11l11-8l2 19q-1 16-19 16T10 40z" fill={FUR} />
-      <path d="M17 41q4 3 7 0M31 41q4 3 7 0" stroke={INK} strokeWidth="2" strokeLinecap="round" fill="none" /><path d="M26 46h4l-2 2z" fill="#7b2f2a" /><path d="M23 30v5M28 29v6M33 30v5" stroke={DARK} strokeWidth="2.500" strokeLinecap="round" /><path d="M44 56h34" stroke="#fff3df" strokeWidth="6" strokeLinecap="round" />
-    </svg>
-  );
-  if (pose === "peek") return (
-    <svg className="cat" viewBox="0 0 84 52" width={size} aria-hidden="true">
-      <path d="M12 52Q8 36 13 30L12 6l17 11h26L72 6l-1 24q5 8 1 22z" fill={FUR} /><path d="M16 13l1 11l8-6zM68 13l-1 11l-8-6z" fill="#f7c9a4" /><path d="M42 18v9M34 19l1 7M50 19l-1 7" stroke={DARK} strokeWidth="3" strokeLinecap="round" />
-      <ellipse cx="29" cy="36" rx="6" ry="6.500" fill="#ffe27a" /><ellipse cx="55" cy="36" rx="6" ry="6.500" fill="#ffe27a" /><ellipse className="pupil" cx="29" cy="36" rx="2.400" ry="5.500" fill={INK} /><ellipse className="pupil" cx="55" cy="36" rx="2.400" ry="5.500" fill={INK} /><path d="M39 44h6l-3 3.500z" fill="#7b2f2a" />
-    </svg>
-  );
-  if (pose === "front") return (
-    <svg className="cat" viewBox="0 0 84 100" width={size} aria-hidden="true">
-      <path className="tail" d="M62 92q22-4 17-27q-2-8-8-5q5 18-14 20z" fill={DARK} /><path d="M16 96Q12 56 42 52Q72 56 68 96z" fill={FUR} /><path d="M31 96q-2-28 11-30q13 2 11 30z" fill="#fff3df" /><path d="M20 72l8 2M19 82l8 1M64 72l-8 2M65 82l-8 1" stroke={DARK} strokeWidth="4" strokeLinecap="round" />
-      <path d="M12 34L11 6l17 11h28L73 6l-1 28q1 25-30 25T12 34z" fill={FUR} /><path d="M16 13l1 11l8-6zM68 13l-1 11l-8-6z" fill="#f7c9a4" /><path d="M42 18v8M34 19l1 6M50 19l-1 6" stroke={DARK} strokeWidth="3" strokeLinecap="round" />
-      <ellipse cx="29" cy="36" rx="6" ry="6.500" fill="#ffe27a" /><ellipse cx="55" cy="36" rx="6" ry="6.500" fill="#ffe27a" /><ellipse className="pupil" cx="29" cy="36" rx="2.600" ry="5.500" fill={INK} /><ellipse className="pupil" cx="55" cy="36" rx="2.600" ry="5.500" fill={INK} /><path d="M34 48q8-6 16 0q-1 7-8 7t-8-7z" fill="#fff3df" /><path d="M39 45h6l-3 3.500z" fill="#7b2f2a" /><path d="M42 48q-3 5-7 2M42 48q3 5 7 2" stroke={INK} strokeWidth="1.600" fill="none" strokeLinecap="round" />
-      <path d="M26 96h14M44 96h14" stroke="#fff3df" strokeWidth="6" strokeLinecap="round" />
-    </svg>
-  );
-  return (
-    <svg className="cat" viewBox="0 0 74 84" width={size} aria-hidden="true">
-      <ellipse cx="38" cy="80" rx="24" ry="3.500" fill="#050918" opacity=".5" /><path className="tail" d="M52 76q22 0 18-22q-2-8-8-4q4 16-14 16z" fill={DARK} />
-      <path d="M14 79Q10 46 36 40Q62 46 58 79z" fill={FUR} /><path d="M36 46v9M28 58q8 4 16 0M26 68q10 4 20 0" stroke={DARK} strokeWidth="4.500" strokeLinecap="round" fill="none" />
-      <path d="M15 28L13 4l14 9h18L59 4l-2 24q0 18-21 18T15 28z" fill={FUR} /><path d="M36 14v10M28 16l1 7M44 16l-1 7" stroke={DARK} strokeWidth="3.500" strokeLinecap="round" />
-    </svg>
-  );
+  const [file, w, h] = POSES[pose], width = pose === "sleep" ? size * 2 : size;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className={`cat ${pose}`} src={`/offer/${file}.webp`} width={width} height={Math.round((width * h) / w)} alt="" decoding="async" />;
 }
 
 /** The bus everybody would like to catch. */
