@@ -58,4 +58,4 @@ export function salaryShort(t: T, j: Pick<Job, "salary" | "source">): string | n
 }
 const per = (t: T, monthly: boolean) => (monthly ? t(" a month") : t(" a year"));
 /** The day the terms and the privacy page last changed. */
-export const EDITION = msg("1 January 2027");
+export const EDITION = msg("2 January 2027");

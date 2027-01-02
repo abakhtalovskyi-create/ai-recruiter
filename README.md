@@ -100,4 +100,5 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 
 - `/app/path`: why a job is needed, the direction, a goal and one step for every week, a date. Logic without I/O is in `packages/core/src/path`, weeks and counting in `packages/db/src/journey.ts`. Weeks are opened when the page is read, nothing runs in the background.
 - Neighbouring occupations (`directions.ts`) come from real postings: how much of what they ask for the person already has, compared with their own occupation.
+- The deep read (`packages/core/src/path/analysis.ts`): the worker gives Claude the confirmed facts, the answers, the measured market and the best jobs, and gets back what gets in the way, where to go and which steps come first. `guardAnalysis` drops numbers, skills and directions that are not in the input. Without a model the page keeps its rule-based advice. After changing the prompt or the model run `npx tsx scripts/analyse.ts uk` (`--prompt` only prints what would be sent).
 - "A job by the date, or your money back" is behind `GUARANTEE=1`, see DEPLOY.md, "Guarantee". Never shown in Ukraine without `GUARANTEE_UA=1`.

@@ -5,7 +5,8 @@
 import { PgBoss } from "pg-boss";
 import { feedsOn } from "@air/core";
 import { sendAllDigests, sendReminders, sendWeeklyCoach, telegram, recipientsNow } from "@air/bot";
-import { checkSubscriptions, cleanAuth, cleanMail, connect, mailOn, migrate, requeueStuckCvs, payFromEnv, seedBoards, sendWaitingMail, setStatusKey, takeTasks } from "@air/db";
+import { checkSubscriptions, cleanAuth, cleanMail, connect, mailOn, migrate, requeueStuckAnalyses, requeueStuckCvs, payFromEnv, seedBoards, sendWaitingMail, setStatusKey, takeTasks } from "@air/db";
+import { analyseNext, analyst } from "./analysis.js";
 import { subscriptionNews } from "./billing.js";
 import { extractor, parseWaitingCvs } from "./cv.js";
 import { http } from "./http.js";
@@ -68,6 +69,7 @@ await boss.work(Q.dou, async () => crawlDou(sql, { fetch: http, log }));
 // CVs and admin buttons: checked every few seconds, so an uploaded CV starts parsing right away.
 const extract = await extractor();
 await requeueStuckCvs(sql);
+await requeueStuckAnalyses(sql);
 const KIND = { crawl_djinni: Q.crawl, enrich_djinni: Q.enrich, crawl_jooble: Q.jooble, crawl_boards: Q.boards, crawl_feeds: Q.feeds } as const;
 const mail = mailOn() ? smtp() : undefined, pay = payFromEnv();
 let running = true, lastBeat = 0, lastClean = 0;
@@ -92,11 +94,20 @@ const loop = (async () => {
   }
 })();
 
+// The deep read takes minutes, so it has its own line and never holds up a CV.
+const study = await analyst();
+const studies = (async () => {
+  while (running && study) {
+    try { if ((await analyseNext(sql, study, log)) === "done") continue; } catch (e) { log("analysis loop", String(e)); }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+})();
+
 log("worker up", { llm: extract?.mode ?? "none" });
 const stop = async () => {
   running = false;
   // A CV being parsed may take minutes: don't wait for it, the next start puts it back in the queue.
-  await Promise.race([loop, new Promise((r) => setTimeout(r, 4000))]);
+  await Promise.race([Promise.all([loop, studies]), new Promise((r) => setTimeout(r, 4000))]);
   await boss.stop({ graceful: false }); await sql.end({ timeout: 2 }); process.exit(0);
 };
 process.on("SIGTERM", stop);

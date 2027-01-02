@@ -49,3 +49,9 @@ export function checkLines(profile: ProofProfile, lines: DraftLine[]): LedgerIss
   });
   return issues;
 }
+
+/** Only confirmed facts count as proof, everywhere we write for the user. */
+export function confirmedOnly(p: ProofProfile): ProofProfile {
+  const ok = new Set(p.facts.filter((f) => f.confirmed).map((f) => f.id));
+  return { ...p, facts: p.facts.filter((f) => f.confirmed), skills: p.skills.map((s) => ({ ...s, proof: s.proof.filter((id) => ok.has(id)) })) };
+}

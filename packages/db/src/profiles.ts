@@ -180,6 +180,7 @@ export async function exportUserData(sql: Sql, userId: string): Promise<Record<s
     account: (await sql`select email, locale, tz, country, created_at, last_seen_at from auth.users where id = ${userId}`)[0] ?? null,
     coach_weeks: await q("coach_weeks"),
     journeys: await q("journeys"),
+    analyses: await q("analyses"),
     journey_weeks: await sql`select w.* from journey_weeks w join journeys j on j.id = w.journey_id where j.user_id = ${userId} order by w.starts_at`,
     consents: await q("consents"),
     orders: await q("orders"),

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { z } from "zod/v4";
 import type { Job, ProofProfile } from "../types.js";
 import { CV_SYSTEM, CvExtraction } from "./cv-schema.js";
+import { ANALYSIS_SYSTEM, type AnalysisInput, AnalysisOutput, analysisPrompt } from "../path/analysis.js";
 import { type Draft, TAILOR_SYSTEM, TailorOutput, guardDraft, tailorPrompt, templateDraft } from "./tailor-schema.js";
 
 /**
@@ -54,6 +55,9 @@ export async function claudeCliJson<T>(schema: z.ZodType<T>, system: string, use
 }
 
 export const extractCvCli = (cvText: string, o?: CliOpts) => claudeCliJson(CvExtraction, CV_SYSTEM, `<cv>\n${cvText}\n</cv>`, o);
+
+/** Reads and compares a lot, so it gets more time than a CV. */
+export const analyseCli = (x: AnalysisInput, o?: CliOpts) => claudeCliJson(AnalysisOutput, ANALYSIS_SYSTEM, analysisPrompt(x), { timeoutMs: 480_000, ...o });
 
 export async function tailorCli(p: ProofProfile, job: Job, o?: CliOpts): Promise<Draft> {
   try {
