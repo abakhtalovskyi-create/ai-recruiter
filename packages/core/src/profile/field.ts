@@ -2,7 +2,7 @@ import type { Job } from "../types.js";
 import { ROLES, readTitle } from "./roles.js";
 
 /** The houses of the street, by number: engineering, testing, design, data, management, marketing, sales, HR, everything else. */
-const HOUSE: Record<string, number> = { qa: 1, hr: 7, design: 2, ba: 3, analyst: 3, ds: 3, de: 3, devops: 0, security: 0, architect: 0, product: 4, project: 4, marketing: 5, sales: 6, support: 8, finance: 8, writer: 8, assistant: 8 };
+const HOUSE: Record<string, number> = { qa: 1, hr: 7, design: 2, ba: 3, analyst: 3, ds: 3, de: 3, devops: 0, security: 0, architect: 0, product: 4, project: 4, ops: 4, ceo: 4, marketing: 5, sales: 6, support: 8, finance: 8, writer: 8, assistant: 8 };
 const ORDER = [...new Set(["qa", "hr", ...Object.keys(ROLES)])];
 const DEPARTMENT: [RegExp, number][] = [
   [/\b(qa|test|aqa)/i, 1], [/design|\bux|\bui\b/i, 2], [/data\b|analyst|analytics|\bml\b|\bai\b/i, 3], [/project|product|manager|scrum|owner|lead gen/i, 4],
