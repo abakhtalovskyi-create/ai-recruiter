@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Sql } from "./client.js";
-import { FEEDS, type PayCurrency } from "@air/core";
+import { BOARD_SOURCES, FEEDS, type PayCurrency } from "@air/core";
 import { accessUntil } from "./payments.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,7 +46,7 @@ export interface SourceHealth { source: string; open: number; lastOk: Date | nul
 
 export async function sourceHealth(sql: Sql): Promise<SourceHealth[]> {
   const rows = await sql`select b.source,
-      (select count(*)::int from jobs j where (j.source = b.source or (b.source = 'boards' and j.source in ('greenhouse','lever','ashby'))) and j.closed_at is null) as open,
+      (select count(*)::int from jobs j where (j.source = b.source or (b.source = 'boards' and j.source in ${sql(BOARD_SOURCES)})) and j.closed_at is null) as open,
       (select max(finished_at) from crawl_runs r where r.source = b.source and r.error is null) as last_ok,
       e.error as last_error, e.finished_at as last_error_at,
       (select count(*)::int from crawl_runs r where r.source = b.source and r.error is not null and r.started_at > now() - interval '24 hours') as failed

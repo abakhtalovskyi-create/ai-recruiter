@@ -1,4 +1,4 @@
-import { type BoardSource, type Job, type JobSignals, BOARDS, ghostScore, keepAsks, normalise, postingLanguage, jobAsks, languageAsked } from "@air/core";
+import { type BoardSource, type Job, type JobSignals, BOARDS, BOARD_SOURCES, ghostScore, keepAsks, normalise, postingLanguage, jobAsks, languageAsked } from "@air/core";
 import type { Sql } from "./client.js";
 
 /** Same company + title, whatever board or id it came under. */
@@ -104,7 +104,7 @@ export interface Board { source: BoardSource; board: string; company: string | n
 export async function seedBoards(sql: Sql): Promise<number> {
   return (await sql`insert into boards ${sql(BOARDS.map((b) => ({ source: b.source, board: b.board, company: b.company ?? null })))} on conflict do nothing`).count;
 }
-export async function activeBoards(sql: Sql): Promise<Board[]> { return sql<Board[]>`select source, board, company from boards where active and source in ('greenhouse','lever','ashby') order by source, board`; }
+export async function activeBoards(sql: Sql): Promise<Board[]> { return sql<Board[]>`select source, board, company from boards where active and source in ${sql(BOARD_SOURCES)} order by source, board`; }
 export async function boardDone(sql: Sql, b: Pick<Board, "source" | "board">, error: string | null): Promise<void> {
   await sql`update boards set last_error = ${error}, last_ok_at = case when ${error}::text is null then now() else last_ok_at end where source = ${b.source} and board = ${b.board}`;
 }
@@ -150,7 +150,7 @@ export async function openJobs(sql: Sql, opts: { days?: number; now?: Date } = {
   const rows = await sql<JobRow[]>`
     select distinct on (dedupe_key) * from jobs
     where closed_at is null and last_seen_at >= ${since}
-    order by dedupe_key, (source = 'djinni') desc, (source in ('greenhouse','lever','ashby')) desc, last_seen_at desc`;
+    order by dedupe_key, (source = 'djinni') desc, (source in ${sql(BOARD_SOURCES)}) desc, last_seen_at desc`;
   return rows.map(rowToJob);
 }
 

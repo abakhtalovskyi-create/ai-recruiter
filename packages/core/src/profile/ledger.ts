@@ -7,7 +7,7 @@ import type { Fact, ProofProfile } from "../types.js";
  * entailment check and blocks the cheap, common failures:
  *  - a line that cites nothing, or cites an unconfirmed / unknown fact;
  *  - a number (%, $, years, team size) that is in none of the cited facts;
- *  - a skill named in the line that the profile does not have.
+ *  - a skill named in the line that neither the profile nor the cited facts have.
  */
 export interface DraftLine {
   text: string;
@@ -45,7 +45,8 @@ export function checkLines(profile: ProofProfile, lines: DraftLine[]): LedgerIss
     }
     const allowed = new Set(cited.flatMap((f) => numbers(f.text)));
     for (const n of numbers(l.text)) if (!allowed.has(n)) issues.push({ line: i, code: "number_not_in_facts", detail: n });
-    for (const k of extractSkills(l.text)) if (!owned.has(k)) issues.push({ line: i, code: "skill_not_in_profile", detail: k });
+    const named = new Set(cited.flatMap((f) => extractSkills(f.text)));
+    for (const k of extractSkills(l.text)) if (!owned.has(k) && !named.has(k)) issues.push({ line: i, code: "skill_not_in_profile", detail: k });
   });
   return issues;
 }

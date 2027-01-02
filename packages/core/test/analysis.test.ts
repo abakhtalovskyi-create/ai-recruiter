@@ -54,3 +54,7 @@ it("puts the advised steps first, but after what the numbers ask for", () => {
   expect(nextStep(["pay"], { lead: ["pay", "people"] })).toBe("people");
   expect(nextStep([], { lead: ["pay"], bottleneck: "no_answers" })).toBe("headline");
 });
+it("lets a strength name a skill that stands in the cited fact itself", () => {
+  const a = x(), i = { ...a, profile: { ...a.profile, facts: [fact("f1", "Checked the payments REST API in Postman")] } };
+  expect(guardAnalysis(i, out({ headline: null, strengths: [{ text: "Checked a REST API in Postman", fact_ids: ["f1"] }, { text: "Checked it with Docker", fact_ids: ["f1"] }] })).dropped).toEqual(["strengths[1]"]);
+});
