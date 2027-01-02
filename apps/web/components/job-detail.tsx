@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { type ProofProfile, GOOD_FIT, advice, blockText, fitLine, ghostScore, interviewPrep, lightBy, match, replyLevel, replyLine, signalText, skillName, tier } from "@air/core";
+import { type ProofProfile, GOOD_FIT, advice, blockText, fitLine, ghostScore, interviewPrep, isFeed, lightBy, match, replyLevel, replyLine, signalText, skillName, tier } from "@air/core";
 import { decisionMap, loadDraft, rowToJob } from "@air/db";
 import { sql } from "@/lib/db";
 import { confirmedOnly } from "@/lib/draft";
@@ -55,7 +55,7 @@ export async function JobDetail({ id, p, userId, preview, auto = false }: { id: 
         {n != null && <div className="queue only-wide" aria-hidden="true">{Array.from({ length: Math.min(n, 120) }, (_, i) => <i key={i} />)}{n > 120 && <span className="small">{t("and {n} more", { n: n - 120 })}</span>}<i className="you" /></div>}
         <p className="small">{answered && `${answered}. `}{g.band !== "low" && odd.map((s) => dot(signalText(t, s))).join(" ")}</p>
       </section>
-      <p className="muted small src">{rich(t, "Data from {source}, checked {last_seen_at}. <a>How we know</a>", { source: SOURCE[job.source] ?? t("the company’s site"), last_seen_at: ago(t, row.last_seen_at), a: (c) => <Link href={t.to("/how")}>{c}</Link> })}</p>
+      <p className="muted small src">{rich(t, "Data from {source}, checked {last_seen_at}. <a>How we know</a>", { source: isFeed(job.source) ? /* These sites ask for a plain link, without nofollow or a hidden referrer. */ <a href={job.url} target="_blank" rel="noopener">{SOURCE[job.source]}</a> : SOURCE[job.source] ?? t("the company’s site"), last_seen_at: ago(t, row.last_seen_at), a: (c) => <Link href={t.to("/how")}>{c}</Link> })}</p>
 
       {prep && (
         <section className="part" id="interview">

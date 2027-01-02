@@ -1,5 +1,5 @@
-import { type Fetch, type Post, SourceError, adapters, djinni, dou, isDigital, jooble, parseDjinniDetail } from "@air/core";
-import { type Board, type Sql, activeBoards, activeQueries, boardDone, closeMissing, closeStale, finishRun, jobsNeedingDetails, saveDetail, saveJobs, startRun } from "@air/db";
+import { type FeedSource, type Fetch, type Post, SourceError, adapters, djinni, dou, isDigital, jooble, parseDjinniDetail, readFeed } from "@air/core";
+import { type Board, type Sql, activeBoards, activeQueries, boardDone, closeExpired, closeMissing, closeStale, finishRun, jobsNeedingDetails, saveDetail, saveJobs, startRun } from "@air/db";
 
 export interface TaskOpts {
   fetch: Fetch;
@@ -69,6 +69,33 @@ export async function crawlBoards(sql: Sql, o: TaskOpts & { pauseMs?: number }):
     }
   }));
   await finishRun(sql, run, { seen: out.seen, inserted: out.inserted, closed: out.closed, ...(out.boards === 0 && boards.length > 0 && { error: `All ${boards.length} boards failed` }) });
+  return out;
+}
+
+/**
+ * Job sites with open feeds, each at its own pace and saved page by page. A site that fails half-way
+ * keeps what it gave. They show only their newest jobs, so a job is gone after a week unseen or on its last day.
+ */
+export async function crawlFeeds(sql: Sql, o: TaskOpts & { feeds: readonly FeedSource[]; pauseMs?: number; pages?: number }): Promise<{ seen: number; inserted: number; closed: number; failed: string[] }> {
+  const now = o.now ?? (() => new Date()), out = { seen: 0, inserted: 0, closed: 0, failed: [] as string[] };
+  await Promise.all(o.feeds.map(async (source) => {
+    const run = await startRun(sql, source, source), r = { seen: 0, inserted: 0, closed: 0 }, met = new Set<string>();
+    let error: string | undefined;
+    try {
+      for await (const page of readFeed(source, { fetch: o.fetch, sleep, delayMs: o.delayMs, pauseMs: o.pauseMs, pages: o.pages })) {
+        const old = +now() - BOARD_DAYS * 86_400_000;
+        const jobs = page.filter((j) => !met.has(j.id) && !!met.add(j.id) && (!j.publishedAt || Date.parse(j.publishedAt) > old) && !(Date.parse(j.signals?.expiresAt ?? "") <= +now()));
+        const s = await saveJobs(sql, jobs, now());
+        r.seen += s.seen; r.inserted += s.inserted;
+      }
+    } catch (e) { error = String(e).slice(0, 300); out.failed.push(source); o.log?.("feed fail", source, error); }
+    r.closed = await closeExpired(sql, source, now());
+    // Absence means nothing when the site gave nothing at all.
+    if (r.seen > 0) r.closed += await closeStale(sql, source, 7, now());
+    await finishRun(sql, run, { ...r, error });
+    o.log?.("feed", source, r);
+    out.seen += r.seen; out.inserted += r.inserted; out.closed += r.closed;
+  }));
   return out;
 }
 

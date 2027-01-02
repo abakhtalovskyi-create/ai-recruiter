@@ -3,13 +3,14 @@
  *   DATABASE_URL=... pnpm --filter @air/worker start
  */
 import { PgBoss } from "pg-boss";
+import { feedsOn } from "@air/core";
 import { sendAllDigests, sendReminders, sendWeeklyCoach, telegram, recipientsNow } from "@air/bot";
 import { checkSubscriptions, cleanAuth, cleanMail, connect, mailOn, migrate, requeueStuckCvs, payFromEnv, seedBoards, sendWaitingMail, setStatusKey, takeTasks } from "@air/db";
 import { subscriptionNews } from "./billing.js";
 import { extractor, parseWaitingCvs } from "./cv.js";
 import { http } from "./http.js";
 import { smtp } from "./mail.js";
-import { crawlBoards, crawlDjinni, crawlDou, crawlJooble, enrichDjinni } from "./tasks.js";
+import { crawlBoards, crawlDjinni, crawlDou, crawlFeeds, crawlJooble, enrichDjinni } from "./tasks.js";
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 const url = process.env.DATABASE_URL;
@@ -21,7 +22,7 @@ const boss = new PgBoss(url);
 boss.on("error", (e) => log("pg-boss", e));
 await boss.start();
 
-const Q = { crawl: "crawl-djinni", enrich: "enrich-djinni", dou: "crawl-dou", digest: "daily-digest", jooble: "crawl-jooble", remind: "reminders", coach: "weekly-coach", boards: "crawl-boards" } as const;
+const Q = { crawl: "crawl-djinni", enrich: "enrich-djinni", dou: "crawl-dou", digest: "daily-digest", jooble: "crawl-jooble", remind: "reminders", coach: "weekly-coach", boards: "crawl-boards", feeds: "crawl-feeds" } as const;
 for (const name of Object.values(Q)) await boss.createQueue(name, { policy: "singleton" });
 
 // Twice a day, Kyiv time: early morning for the daily digest, and mid-afternoon.
@@ -29,6 +30,9 @@ await boss.schedule(Q.crawl, "0 5,14 * * *", null, { tz: "Europe/Kyiv" });
 // Company career pages all over the world, twice a day: after midnight in America and after midday in Europe.
 await seedBoards(sql);
 await boss.schedule(Q.boards, "20 4,15 * * *");
+// Job sites with open feeds, twice a day too. Remotive and Arbeitnow only once they have agreed.
+const feeds = feedsOn(process.env.FEEDS_AGREED);
+await boss.schedule(Q.feeds, "40 3,14 * * *");
 // One run reads 300 pages. More runs through the day reach the rest, so reply data covers every vacancy, not only the newest.
 await boss.schedule(Q.enrich, "30 */2 * * *", null, { tz: "Europe/Kyiv" });
 // Digest after the morning crawl and its stats have landed.
@@ -58,12 +62,13 @@ if (token) {
 }
 if (joobleKey) await boss.work(Q.jooble, async () => crawlJooble(sql, { fetch: http, key: joobleKey, log }));
 await boss.work(Q.boards, async () => crawlBoards(sql, { fetch: http, log }));
+await boss.work(Q.feeds, async () => crawlFeeds(sql, { fetch: http, feeds, log }));
 await boss.work(Q.dou, async () => crawlDou(sql, { fetch: http, log }));
 
 // CVs and admin buttons: checked every few seconds, so an uploaded CV starts parsing right away.
 const extract = await extractor();
 await requeueStuckCvs(sql);
-const KIND = { crawl_djinni: Q.crawl, enrich_djinni: Q.enrich, crawl_jooble: Q.jooble, crawl_boards: Q.boards } as const;
+const KIND = { crawl_djinni: Q.crawl, enrich_djinni: Q.enrich, crawl_jooble: Q.jooble, crawl_boards: Q.boards, crawl_feeds: Q.feeds } as const;
 const mail = mailOn() ? smtp() : undefined, pay = payFromEnv();
 let running = true, lastBeat = 0, lastClean = 0;
 const loop = (async () => {

@@ -3,7 +3,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Fetch } from "@air/core";
 import { type Sql, migrate, openJobs } from "@air/db";
-import { crawlBoards, crawlDjinni, enrichDjinni } from "../src/tasks.js";
+import { crawlBoards, crawlDjinni, crawlFeeds, enrichDjinni } from "../src/tasks.js";
 
 const ADMIN = process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres";
 const name = `air_worker_${process.pid}_${Date.now()}`;
@@ -84,4 +84,17 @@ it("reads company boards: keeps digital jobs that are not forgotten, closes what
   const again = await crawlBoards(sql, { fetch: fetch(post("1", "Frontend Engineer")), delayMs: 0, now: () => at });
   expect(again).toMatchObject({ seen: 1, inserted: 0, closed: 1 });
   expect((await sql`select id from jobs where board = 'acme' and closed_at is null`).map((x) => x.id)).toEqual(["ashby:acme:1"]);
+});
+
+it("reads job sites with open feeds: a failing site stops nobody, expired and unseen jobs close", async () => {
+  const at = new Date("2027-01-02T10:00:00Z"), sec = (d: string) => Date.parse(d) / 1000;
+  const h = (n: number, title: string, expiry = "2027-02-01") => ({ title, companyName: `Hi ${n}`, guid: `h${n}`, applicationLink: `https://himalayas.app/j/${n}`, pubDate: sec("2026-12-30"), expiryDate: sec(expiry), locationRestrictions: [] });
+  const fetch = (jobs: unknown[]) => async (url: string) => (url.includes("remoteok") ? { ok: false, status: 503 } : { ok: true, status: 200, json: async () => ({ jobs: url.includes("page=1") ? jobs : [] }) }) as never;
+  const run = (jobs: unknown[], now: Date) => crawlFeeds(sql, { fetch: fetch(jobs), feeds: ["himalayas", "remoteok"], delayMs: 0, now: () => now });
+  // The same job answers every query and is counted once.
+  expect(await run([h(1, "Frontend Engineer"), h(2, "QA Engineer", "2027-01-05"), h(3, "Nurse"), h(4, "Data Analyst", "2027-01-01")], at)).toEqual({ seen: 2, inserted: 2, closed: 0, failed: ["remoteok"] });
+  expect((await run([h(1, "Frontend Engineer")], new Date("2027-01-06T10:00:00Z"))).closed).toBe(1);
+  expect((await run([h(5, "Backend Developer")], new Date("2027-01-15T10:00:00Z"))).closed).toBe(1);
+  expect((await sql`select id from jobs where source = 'himalayas' and closed_at is null`).map((x) => x.id)).toEqual(["himalayas:himalayas:h5"]);
+  expect((await sql`select error from crawl_runs where source = 'remoteok' limit 1`)[0]!.error).toContain("503");
 });

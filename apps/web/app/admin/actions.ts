@@ -110,7 +110,7 @@ export async function findPeople(q: string): Promise<Found[]> {
   return rows.map((u) => ({ href: `/admin/users/${u.id}`, title: u.email, note: u.headline ?? t("no CV"), kind: t("Person") }));
 }
 
-const TASKS: TaskKind[] = ["crawl_djinni", "enrich_djinni", "crawl_jooble", "crawl_boards"];
+const TASKS: TaskKind[] = ["crawl_djinni", "enrich_djinni", "crawl_jooble", "crawl_boards", "crawl_feeds"];
 
 export async function runTask(form: FormData): Promise<void> {
   const admin = await requireAdmin();
