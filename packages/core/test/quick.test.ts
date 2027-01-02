@@ -12,6 +12,12 @@ describe("quick reading of a CV", () => {
     expect(quickRead("Люблю каву")).toEqual({ roles: [], seniority: undefined, english: undefined, skills: [] });
     expect(quickRead(cv).skills.length).toBeGreaterThan(3);
   });
+  it("puts the title under the name before roles met further down", () => {
+    const r = quickRead("Jane D.\nCEO / COO / Operations Director\nEmail: j@x.io\n" + "Ran a company of 60 people.\n".repeat(15) + "Product Owner, Account Manager, Product Owner for a B2B platform");
+    expect(r.roles).toEqual(["CEO", "COO"]);
+    expect(r.seniority).toBe("director");
+    expect(quickRead("Іван\nОпераційний директор").roles).toEqual(["Операційний директор"]);
+  });
   it("finds the places to highlight, in order and without overlaps", () => {
     const t = "Python і Django REST Framework, знову Python", s = skillSpans(t);
     expect(s.filter((x) => x.key === "python").map((x) => t.slice(x.start, x.end))).toEqual(["Python", "Python"]);

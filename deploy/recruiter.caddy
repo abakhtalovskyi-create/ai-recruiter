@@ -1,0 +1,20 @@
+# AI recruiter, closed test. Goes to /srv/edge/sites/ on the shared server, then:
+#   cd /srv/edge && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# The login and password are asked by the app itself (SITE_LOGIN in .env).
+recruiter.dforce.com.ua {
+	encode zstd gzip
+	request_body {
+		max_size 10MB
+	}
+	header {
+		Strict-Transport-Security "max-age=63072000"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+	reverse_proxy ai-recruiter-web:3000 {
+		# Writing a draft through the model can take a couple of minutes.
+		transport http {
+			response_header_timeout 5m
+		}
+	}
+}

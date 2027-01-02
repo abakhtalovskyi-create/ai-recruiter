@@ -18,13 +18,19 @@ export interface CliOpts {
   model?: string;
 }
 
+/** The CLI checks the schema itself and does not know the address of the newest JSON Schema draft, so it goes without one. */
+export function cliSchema(schema: z.ZodType): string {
+  const { $schema: _, ...rest } = z.toJSONSchema(schema);
+  return JSON.stringify(rest);
+}
+
 const unfence = (s: string) => s.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
 
 export async function claudeCliJson<T>(schema: z.ZodType<T>, system: string, user: string, o: CliOpts = {}): Promise<T> {
   const args = [
     "-p", "--output-format", "json", "--tools", "",
     "--system-prompt", `${system}\n\nAnswer with one JSON object that matches the given schema and nothing else.`,
-    "--json-schema", JSON.stringify(z.toJSONSchema(schema)),
+    "--json-schema", cliSchema(schema),
   ];
   const model = o.model ?? process.env.CLAUDE_CLI_MODEL;
   if (model) args.push("--model", model);

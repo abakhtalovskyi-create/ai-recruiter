@@ -8,7 +8,8 @@ WORKDIR /app
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
-ENV NEXT_TELEMETRY_DISABLED=1
+# The heap limit keeps the build from pushing out other sites on a shared server.
+ENV NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=1536
 # The web build reads no secrets; the database is only needed at runtime.
 RUN DATABASE_URL=postgres://build@localhost/build pnpm --filter @air/web build
 

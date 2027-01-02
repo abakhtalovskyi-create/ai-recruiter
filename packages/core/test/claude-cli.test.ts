@@ -2,7 +2,9 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { extractCvCli, llmMode } from "../src/llm/claude-cli.js";
+import { CvExtraction } from "../src/llm/cv-schema.js";
+import { TailorOutput } from "../src/llm/tailor-schema.js";
+import { cliSchema, extractCvCli, llmMode } from "../src/llm/claude-cli.js";
 
 const sample = readFileSync(new URL("../../../scripts/concierge/sample/extraction.json", import.meta.url), "utf8");
 
@@ -46,4 +48,8 @@ it("picks the mode from the environment", () => {
   expect(llmMode({ ANTHROPIC_API_KEY: "k", CLAUDE_CODE_OAUTH_TOKEN: "t" })).toBe("api");
   expect(llmMode({ CLAUDE_CODE_OAUTH_TOKEN: "t" })).toBe("cli");
   expect(llmMode({})).toBe("none");
+});
+
+it("sends the schema without a draft address, which the CLI refuses", () => {
+  for (const schema of [CvExtraction, TailorOutput]) { const s = JSON.parse(cliSchema(schema)); expect(s.$schema).toBeUndefined(); expect(s.type).toBe("object"); }
 });

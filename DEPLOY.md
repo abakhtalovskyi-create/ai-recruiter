@@ -26,6 +26,14 @@ The script creates `.env` with random secrets, builds the image and starts every
 an existing `.env` is kept. If ports 80/443 already serve other sites, it starts without Caddy and prints
 the local address to proxy to from the existing web server.
 
+For a closed test start it as `PRIVATE=1 ./deploy/setup.sh <domain>`: the whole site then asks for one login and password
+(`SITE_LOGIN` in `.env`) and tells search engines to stay away. Payment webhooks do not pass either, so empty `SITE_LOGIN`
+and run the script again before selling.
+
+On a server where one Caddy serves several projects (our server-2, `/srv/edge`), run the setup once, add
+`COMPOSE_FILE=docker-compose.yml:deploy/edge.yml` to `.env`, run it again, copy `deploy/recruiter.caddy` to `/srv/edge/sites/`
+and reload that Caddy.
+
 Open `https://<DOMAIN>`. Caddy gets the certificate by itself.
 
 Make yourself an administrator. The command prints a one-time link to set the password:
@@ -36,6 +44,8 @@ docker compose exec web pnpm -s tsx scripts/admin.ts you@example.com
 
 The admin panel is at `/admin`: product and system status, users, CV queue, vacancies and crawls, payments.
 Without a mail service (below) forgotten passwords go through it too: open the user and create a one-time link.
+
+`./deploy/access.sh you@example.com` does the same and more: it shows the site login and prints the admin link, for several people at once if you list them.
 
 First crawl right away, without waiting for the schedule (about 10 minutes; also a button in the admin panel):
 
@@ -50,6 +60,8 @@ No API key is needed for the test phase. On your own computer, signed in to Clau
 ```bash
 claude setup-token
 ```
+
+Or do it all on the server: `./deploy/claude.sh` signs in, saves the token, checks that Claude answers and puts failed CVs back in the queue.
 
 Put the printed token into `.env` as `CLAUDE_CODE_OAUTH_TOKEN` and run `./deploy/setup.sh` again.
 CV parsing and application drafts then go through the Claude Code CLI inside the container

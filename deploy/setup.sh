@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # First start on a server:  ./deploy/setup.sh recruiter.example.com
+# Closed test behind one login and password:  PRIVATE=1 ./deploy/setup.sh recruiter.example.com
 # Creates .env with random secrets (never overwrites an existing one), builds and starts everything.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,6 +19,7 @@ if [ ! -f .env ]; then
     -e "s|^SESSION_SECRET=.*|SESSION_SECRET=$(secret)|" \
     -e "s|^TELEGRAM_LINK_SECRET=.*|TELEGRAM_LINK_SECRET=$(secret)|" \
     .env.example > .env)
+  [ -z "${PRIVATE:-}" ] || sed -i "s|^SITE_LOGIN=.*|SITE_LOGIN=dforce:$(secret | cut -c1-20)|" .env
   echo "Created .env with random secrets."
 else
   echo "Using the existing .env."
@@ -38,4 +40,5 @@ docker compose up -d "${args[@]}"
 docker compose ps
 [ -n "$(value ANTHROPIC_API_KEY)$(value CLAUDE_CODE_OAUTH_TOKEN)" ] || \
   echo "No model access yet: add CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) to .env and run this script again."
+[ -z "$(value SITE_LOGIN)" ] || echo "The site is closed: login and password are in SITE_LOGIN in .env."
 echo "Make yourself an admin:  docker compose exec web pnpm -s tsx scripts/admin.ts you@example.com"
