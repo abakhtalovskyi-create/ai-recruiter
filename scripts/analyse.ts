@@ -22,4 +22,5 @@ if (process.argv.includes("--prompt")) { console.log(ANALYSIS_SYSTEM, "\n\n", an
 const run = await analyst();
 if (!run) { console.error("No model: set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY"); process.exit(1); }
 const at = Date.now(), out = await run(input);
-console.log(JSON.stringify({ seconds: Math.round((Date.now() - at) / 1000), ...guardAnalysis(input, out) }, null, 2));
+const g = guardAnalysis(input, out), texts = g.dropped.map((d) => { const [, k, n] = /^(\w+)(?:\[(\d+)\])?$/.exec(d)!, v = (out as Record<string, any>)[k!]; return { part: d, was: n ? v[Number(n)] : v }; });
+console.log(JSON.stringify({ seconds: Math.round((Date.now() - at) / 1000), analysis: g.analysis, dropped: texts }, null, 2));
