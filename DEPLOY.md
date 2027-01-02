@@ -98,6 +98,17 @@ password links then go out by themselves. Set SPF and DKIM for the domain of `MA
 
 While `PAYWALL=0`, everything is open and free and no price is shown as a condition.
 
+## Guarantee
+
+The plan under "My way" works for everybody. The money-back promise is separate: `GUARANTEE=1` turns it on together with
+`PAYWALL=1`, for people outside Ukraine, and for no more than `GUARANTEE_MAX` of them. `GUARANTEE_UA=1` adds Ukraine; have a written opinion of a lawyer
+first, because the employment law forbids charging job seekers for finding them a job. Once it is on, `/guarantee` opens and the front page,
+the terms and the subscription speak of it. Turning it off hides the offer, and those who already have the guarantee keep it.
+
+- Terms, weeks and shares are in `packages/core/src/path/term.ts`. What a person agreed to is stored with their plan; raise `version` in `packages/db/src/journey.ts` when the rules change.
+- A claim stops the renewal and puts every covered payment into `/admin/payments`. Look through a few applications on the person's page before sending.
+- Paddle returns card payments for 120 days only. Older ones are sent by a transfer and marked there with a button, so keep a reserve.
+
 ## Schedules
 
 Jobs: company pages (Greenhouse, Lever, Ashby) 04:20 and 15:20 UTC, Djinni 05:00 and 14:00 Kyiv time, Jooble 05:15 Kyiv time (with `JOOBLE_API_KEY`).

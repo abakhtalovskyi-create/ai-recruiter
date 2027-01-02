@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getAccount, listApplications, listCvs, listOrders, loadProfile } from "@air/db";
+import { getAccount, listApplications, listCvs, listOrders, loadProfile, viewJourney } from "@air/db";
 import { Submit } from "@/components/client";
 import { Icon } from "@/components/icons";
 import { ResetLink } from "@/components/reset-link";
@@ -21,7 +21,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
   const { done, error } = await searchParams;
   const u = await getAccount(sql, (await params).id);
   if (!u) notFound();
-  const [p, cvs, apps, orders] = await Promise.all([loadProfile(sql, u.id), listCvs(sql, { userId: u.id }), listApplications(sql, u.id), listOrders(sql, { userId: u.id })]);
+  const [way, p, cvs, apps, orders] = await Promise.all([viewJourney(sql, u.id), loadProfile(sql, u.id), listCvs(sql, { userId: u.id }), listApplications(sql, u.id), listOrders(sql, { userId: u.id })]);
   const field = <input type="hidden" name="user" value={u.id} />;
   const ok = p?.facts.filter((f) => f.confirmed).length ?? 0, step = apps.length ? t("Applying. See whether anyone answers.") : ok ? t("The facts are confirmed. Next, write the first letter.") : p?.facts.length ? t("The CV is read, but the facts are not checked.") : cvs.length ? t("The CV hasn’t been read yet.") : t("No CV. Everything starts with it.");
   return (
@@ -40,6 +40,8 @@ export default async function UserPage({ params, searchParams }: { params: Promi
           <tr><td>{t("Facts")}</td><td>{t("{ok} of {facts} confirmed, {skills} skills", { ok, facts: p.facts.length, skills: p.skills.length })}</td></tr>
         </tbody></table></section>
       ) : null}
+      {way && <section className="part"><h2>{t("The way to a job")}</h2><p>{t("{role}, until {due}. {counted} of {term} weeks counted{guaranteed}.", { role: way.j.role, due: fullDay(t, way.j.dueAt), counted: way.score.counted, term: way.j.termWeeks, guaranteed: way.j.guaranteed && t(", with the guarantee, {needed} needed", { needed: way.score.needed }) })}</p>
+        <details><summary>{t("What they did each week")}</summary><div className="table"><table><tbody>{way.weeks.map((w) => <tr key={w.n}><td className="nowrap">{day(t, w.startsAt)}</td><td className="nowrap">{t("{sent} of {target}", { sent: w.sent, target: w.target })}</td><td>{w.note ?? t("no##step")}</td></tr>)}</tbody></table></div></details></section>}
       {apps.length > 0 && <section className="part table"><h2>{t("Applications")}</h2><table><tbody>{apps.map((a) => <tr key={a.id}><td>{a.title}, {a.company}</td><td className="nowrap">{day(t, a.submittedAt)}</td><td><span className="tag">{t(APP_STATUS[a.status] ?? a.status)}</span></td></tr>)}</tbody></table></section>}
       {cvs.length > 0 && <section className="part table"><h2>{t("CVs")}</h2><table><tbody>{cvs.map((c) => <tr key={c.id}><td><Link href={`/admin/cv/${c.id}`}>{c.fileName}</Link></td><td className="nowrap">{dayTime(t, c.createdAt)}</td><td><span className={`tag ${c.status === "failed" ? "bad" : ""}`}>{t(CV_STATUS[c.status] ?? c.status)}</span></td></tr>)}</tbody></table></section>}
       {orders.length > 0 && <section className="part table"><h2>{t("Payments")}</h2><table><tbody>{orders.map((o) => <tr key={o.id}><td>{fullDay(t, o.createdAt)}</td><td className="nowrap">{o.amount ? money(o.amount, o.currency, t.tag) : ""}</td><td>{o.amount ? t(ORDER_STATUS[o.status] ?? o.status) : t("gift##admin")}</td><td>{o.accessUntil && t("until {accessUntil}", { accessUntil: fullDay(t, o.accessUntil) })}</td></tr>)}</tbody></table></section>}

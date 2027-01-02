@@ -93,3 +93,9 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
   14 days of the first payment, and on three months the unused part when a job is found. Refunds are asked for with a button and sent from `/admin/payments`.
 - Weekly coach on Mondays: the funnel leak and three experiments.
 - Data export (`/api/me/export`), full deletion, privacy page. Deployment: see `DEPLOY.md`.
+
+## The way to a job and the guarantee
+
+- `/app/path`: why a job is needed, the direction, a goal and one step for every week, a date. Logic without I/O is in `packages/core/src/path`, weeks and counting in `packages/db/src/journey.ts`. Weeks are opened when the page is read, nothing runs in the background.
+- Neighbouring occupations (`directions.ts`) come from real postings: how much of what they ask for the person already has, compared with their own occupation.
+- "A job by the date, or your money back" is behind `GUARANTEE=1`, see DEPLOY.md, "Guarantee". Never shown in Ukraine without `GUARANTEE_UA=1`.
