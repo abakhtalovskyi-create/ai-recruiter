@@ -1,8 +1,9 @@
 import type { BoardRef } from "./common.js";
 
 /**
- * Companies that publish their jobs openly through Greenhouse, Lever or Ashby, in every part
- * of the world. Each one was asked on 2027-01-01 and had digital jobs open. These lists only
+ * Companies that publish their jobs openly through Greenhouse, Lever, Ashby, Recruitee,
+ * Teamtailor or Workable, in every part of the world. Each one answered on 2027-01-01 or 02.
+ * SmartRecruiters is left out: robots.txt of its API turns away everybody but LinkedIn. These lists only
  * seed the database: from there an admin adds and switches off boards. "token=Name" where the
  * board does not say the company's name itself.
  */
@@ -48,8 +49,16 @@ const LISTS = {
     toogoodtogo=Too Good To Go | trainline=Trainline | trm-labs=TRM Labs | truelayer=TrueLayer | trustly=Trustly | uipath=UiPath |
     uniswap=Uniswap Labs | universe=Universe Group | vanta=Vanta | voodoo=Voodoo | wayflyer=Wayflyer | wayve=Wayve | wealthsimple=Wealthsimple | webflow=Webflow | workhuman=Workhuman |
     workos=WorkOS | writer=Writer | xero=Xero | zapier=Zapier | zego=Zego | zip=Zip`,
+  recruitee: `
+    brainstack=Brainstack | clario=Clario | didglobal=DID Global | eleken=Eleken | intelic=Intelic | miaplaza=Miaplaza | opentag=OpenTag | precoroinc=Precoro`,
+  teamtailor: `
+    cigames=CI Games | everymatrix=EveryMatrix | utorg=Utorg`,
+  workable: `
+    devpro=Dev.Pro | flosum=Flosum | globaldevgroup=Globaldev Group | intellectsoft=Intellectsoft | laba=Laba Group | labelyourdata=Label Your Data |
+    monterail=Monterail | netguru=Netguru | supportyourapp=SupportYourApp | symphony-solutions=Symphony Solutions`,
 } as const;
 export type BoardSource = keyof typeof LISTS;
-export const BOARDS: (BoardRef & { source: BoardSource })[] = (Object.keys(LISTS) as BoardSource[]).flatMap((source) =>
+export const BOARD_SOURCES = Object.keys(LISTS) as BoardSource[];
+export const BOARDS: (BoardRef & { source: BoardSource })[] = BOARD_SOURCES.flatMap((source) =>
   LISTS[source].split("|").map((x) => { const [board, company] = x.replace(/\s+/g, " ").trim().split("="); return { source, board: board!, ...(company && { company }) }; }));
 export const isBoardSource = (s: unknown): s is BoardSource => typeof s === "string" && Object.hasOwn(LISTS, s);

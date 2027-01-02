@@ -38,7 +38,7 @@ export async function crawlDjinni(sql: Sql, o: TaskOpts): Promise<{ seen: number
 /** Older openings on a career page are mostly forgotten ones. We do not walk people to them. */
 const BOARD_DAYS = 60;
 /**
- * Career pages of companies all over the world, through the open feeds of Greenhouse, Lever and Ashby.
+ * Career pages of companies all over the world, through the open feeds of Greenhouse, Lever, Ashby, Recruitee, Teamtailor and Workable.
  * One company at a time per service, and a minute of silence when a service says "too many": nobody is
  * in a hurry here. One broken board never stops the rest.
  */
@@ -65,7 +65,8 @@ export async function crawlBoards(sql: Sql, o: TaskOpts & { pauseMs?: number }):
         await boardDone(sql, b, String(e).slice(0, 300));
         o.log?.("board fail", b.source, b.board, String(e).slice(0, 200));
       }
-      await sleep(o.delayMs ?? 1500);
+      // Workable answers about ten requests a minute.
+      await sleep(o.delayMs ?? (source === "workable" ? 15_000 : 1500));
     }
   }));
   await finishRun(sql, run, { seen: out.seen, inserted: out.inserted, closed: out.closed, ...(out.boards === 0 && boards.length > 0 && { error: `All ${boards.length} boards failed` }) });
