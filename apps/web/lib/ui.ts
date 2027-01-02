@@ -33,7 +33,7 @@ export const CV_STATUS: Record<string, string> = {
 export const SENIORITY: Record<string, string> = {
   intern: "Intern", junior: "Junior", mid: "Middle", senior: "Senior", lead: "Lead", staff: "Staff", manager: msg("Manager"), principal: "Principal", director: msg("Director"),
 };
-export const SOURCE: Record<string, string> = { djinni: "Djinni", dou: "DOU", jooble: "Jooble", greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", boards: msg("Company pages") };
+export const SOURCE: Record<string, string> = { djinni: "Djinni", dou: "DOU", jooble: "Jooble", greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", himalayas: "Himalayas", remoteok: "Remote OK", jobicy: "Jobicy", remotive: "Remotive", arbeitnow: "Arbeitnow", boards: msg("Company pages") };
 export const RESPONSE: Record<string, string> = { "Very high": msg("very actively"), High: msg("actively"), Medium: msg("moderately"), Low: msg("rarely") };
 export const WORKPLACE: Record<string, string> = { remote: msg("Remote"), hybrid: msg("Hybrid"), onsite: msg("Office"), unknown: msg("Way of working not stated") };
 export const ORDER_STATUS: Record<string, string> = { created: msg("not finished"), approved: msg("paid"), declined: msg("declined"), refunded: msg("returned"), expired: msg("expired") };

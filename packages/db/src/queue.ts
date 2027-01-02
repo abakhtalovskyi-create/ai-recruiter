@@ -6,7 +6,7 @@ import { voiceOf, waysOf } from "./people.js";
 import { loadProfile, saveProfile, setCvExtraction } from "./profiles.js";
 
 export const MAX_CV_ATTEMPTS = 3;
-export type TaskKind = "crawl_djinni" | "enrich_djinni" | "crawl_jooble" | "crawl_boards";
+export type TaskKind = "crawl_djinni" | "enrich_djinni" | "crawl_jooble" | "crawl_boards" | "crawl_feeds";
 
 /** Takes the oldest CV waiting to be parsed (a failed one after a pause). Safe with several workers. */
 export async function claimCv(sql: Sql, now = new Date()): Promise<{ id: string; userId: string; text: string; attempts: number } | undefined> {

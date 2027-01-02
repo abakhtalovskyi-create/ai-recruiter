@@ -1,5 +1,5 @@
 /** Normalised vacancy, whatever ATS it came from. */
-export type Source = "greenhouse" | "lever" | "ashby" | "djinni" | "dou" | "jooble";
+export type Source = "greenhouse" | "lever" | "ashby" | "djinni" | "dou" | "jooble" | "himalayas" | "remoteok" | "jobicy" | "remotive" | "arbeitnow";
 
 export type Workplace = "remote" | "hybrid" | "onsite" | "unknown";
 
@@ -60,6 +60,8 @@ export interface JobSignals {
   responseActivity?: string;
   /** Djinni: when the recruiter last answered any application on this job. */
   lastRespondedAt?: string;
+  /** ISO date after which the site itself takes the posting down. */
+  expiresAt?: string;
   /** Recruiting agency rather than the employer itself. */
   agency?: boolean;
 }

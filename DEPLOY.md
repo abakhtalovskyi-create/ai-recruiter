@@ -123,7 +123,10 @@ the terms and the subscription speak of it. Turning it off hides the offer, and 
 
 ## Schedules
 
-Jobs: company pages (Greenhouse, Lever, Ashby) 04:20 and 15:20 UTC, Djinni 05:00 and 14:00 Kyiv time, Jooble 05:15 Kyiv time (with `JOOBLE_API_KEY`).
+Jobs: company pages (Greenhouse, Lever, Ashby) 04:20 and 15:20 UTC, Djinni 05:00 and 14:00 Kyiv time, Jooble 05:15 Kyiv time (with `JOOBLE_API_KEY`),
+job sites with open feeds (Himalayas, Remote OK, Jobicy) 03:40 and 14:40 UTC.
+Himalayas without `HIMALAYAS_API_KEY` (free, himalayas.app/signup/developer) gives about fifty pages a day, shared with every other keyless caller. Remotive and Arbeitnow are ready but off: list them in `FEEDS_AGREED`
+only after they have agreed, Remotive because it forbids collecting sign-ups with its jobs, Arbeitnow because it charges for commercial use.
 People, each by their own clock: digest 09:00 (daily for subscribers, Mondays for everyone), weekly coach Monday 10:00, reminders 11:00.
 
 ## Updates, logs, backups

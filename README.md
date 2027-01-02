@@ -14,6 +14,7 @@ A candidate-loyal job-search agent: it finds real, open roles that fit, writes a
 | `packages/core/src/score/diagnostic.ts` | The free diagnostic: eligible and strong jobs in the last 30 days, ghost share, salary quartiles (only from 5+ real salaries), top skill gaps | M2 |
 | `packages/db/migrations` | Postgres 16 + pgvector schema with row-level security on every user table | data model |
 | `packages/core/src/ingest/djinni.ts` | Djinni: list pages (schema.org JSON-LD) plus job pages for publish date, views, applications and recruiter response activity | M3 |
+| `packages/core/src/ingest/feeds.ts` | Job sites with open feeds: Himalayas, Remote OK, Jobicy; Remotive and Arbeitnow after they agree (`FEEDS_AGREED`). The file says what each site allows | M3 |
 | `packages/core/src/ingest/dou.ts` | DOU vacancy RSS per category (research only until DOU agrees: its terms forbid automated collection) | M3 |
 | `scripts/ua/` | Ukrainian market test: `run.ts` crawls, `enrich.ts` fills job-page stats, `report.ts` re-runs the diagnostic on saved jobs | M2 |
 | `scripts/diagnose.ts` | Runs the diagnostic live against US ATS boards | M2 |
@@ -57,6 +58,7 @@ export DATABASE_URL=postgres://postgres:postgres@localhost:5432/air_dev
 pnpm --filter @air/db migrate
 NODE_USE_ENV_PROXY=1 pnpm --filter @air/worker once --query Python --details 20   # one crawl now
 NODE_USE_ENV_PROXY=1 pnpm --filter @air/worker once --boards                     # company pages, about 8 thousand jobs
+NODE_USE_ENV_PROXY=1 pnpm --filter @air/worker once --feeds --pages 1           # job sites with open feeds, a quick look
 pnpm --filter @air/worker start                  # scheduler, see DEPLOY.md
 cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
 ```
@@ -65,7 +67,7 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
   report, ranked vacancies with save/skip, drafts, application tracker, interview prep, billing, data export and deletion.
   Admin panel at `/admin` (make an admin: `pnpm tsx scripts/admin.ts you@example.com`).
 - `scripts/e2e/site.cjs` walks the whole site in a browser on a throwaway database, in English or with `SPEAK=uk` in Ukrainian; `AXE=<axe.min.js>` adds accessibility rules.
-- Design rules: "Knock where the light is on" ("Стукай туди, де світиться"). Every window is one real vacancy, and its light says whether it is worth knocking. Djinni shows how readily recruiters answer: people and lamps = actively, curtains = not everyone, dark = rarely. Other boards don't, so there the light is freshness: up to 14 days lit, up to 45 curtains, older dark. Blinds = no data (the two laws are `replyLevel` and `lightBy`; `components/street-art.ts`, plain canvas; `ReplyMark` is the same law in three tiny windows). The first page is a walk: night street, intercom (check by link), stairwell, desk, keys (prices), notice board (FAQ), roof at dawn. The reader is always seen from behind; the ginger cat is called Offer (Офер) (`components/scene.tsx`). The street belongs to the country the reader works from (or the whole world), its houses to no city in particular. It snows from December to February where winter is white. Jokes are about closed doors in general, never about a named company. Prices, terms and errors stay plain. No invented numbers, samples are labelled.
+- Design rules: "Knock where the light is on" ("Стукай туди, де світиться"). Every window is one real vacancy, and its light says whether it is worth knocking. Djinni shows how readily recruiters answer: people and lamps = actively, curtains = not everyone, dark = rarely. Other boards don't, so there the light is freshness: up to 14 days lit, up to 45 curtains, older dark. Blinds = no data (the two laws are `replyLevel` and `lightBy`; `components/street-art.ts`, plain canvas; `ReplyMark` is the same law in three tiny windows). The first page is a walk: night street, intercom (check by link), stairwell, desk, keys (prices), notice board (FAQ), roof at dawn. The reader is always seen from behind; the ginger cat is called Offer (Офер) (`components/scene.tsx`). Each house carries the name of its field in big letters; the reader's own field (chosen on the street and kept in the `air_field` cookie, or read from their profile) keeps its light while the others step back, and on the next visit it stands on the first screen. Jobs are sorted into houses by title first (`packages/core/src/profile/field.ts`). The street belongs to the country the reader works from (or the whole world), its houses to no city in particular. It snows from December to February where winter is white. Jokes are about closed doors in general, never about a named company. Prices, terms and errors stay plain. No invented numbers, samples are labelled.
 - Fonts, all self-hosted under OFL: Dela Gothic One for signs, Fixel for everything one reads or uses, Neucha for handwritten notes. In Dela Gothic a "3" looks like "З", so headings that start with a number stay in Fixel. There is no ʼ glyph, so the UI writes ’.
 - `apps/worker`: pg-boss jobs, background CV parsing, tasks started from the admin panel. DOU runs only with `DOU_ENABLED=1` (its terms forbid automated collection without consent).
 - Model access: `ANTHROPIC_API_KEY`, or a Claude subscription token in `CLAUDE_CODE_OAUTH_TOKEN` (Claude Code CLI) while testing.
@@ -79,7 +81,7 @@ cp apps/web/.env.example apps/web/.env.local && pnpm --filter @air/web dev
   `CATALOGUES`, and `components/speak-<code>.tsx`. `pnpm tsx scripts/i18n.ts <code>` lists what is missing, and a test fails while anything is.
 - Country, clock and currency belong to the person, not to the language: `apps/web/lib/i18n.ts` (`here()`), `packages/core/src/geo.ts`, `packages/core/src/prices.ts`.
 - Readers in the US and Canada get American English from the same texts ("resume", "January 2"): the word list is in `packages/core/src/i18n/t.ts`.
-- Jobs: open feeds of the companies listed in `packages/core/src/ingest/boards.ts` (add a line to add a company) plus Djinni. Where a job is open to is read from
+- Jobs: open feeds of the companies listed in `packages/core/src/ingest/boards.ts` (add a line to add a company), Djinni, and job sites with open feeds (`feeds.ts`). Where a job is open to is read from
   its locations, so a person sees jobs they may really take: their country, their region, or the whole world. Hybrid and office jobs also have to be in their city if they named one, and a job written in German
   (or asking for a "German speaker") goes to those who work in German: `packages/core/src/profile/speech.ts`.
 

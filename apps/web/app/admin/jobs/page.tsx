@@ -37,6 +37,7 @@ export default async function AdminJobs({ searchParams }: { searchParams: Promis
           <form action={runTask}><input type="hidden" name="kind" value="crawl_djinni" /><Submit className="btn sm">{t("Crawl Djinni now")}</Submit></form>
           <form action={runTask}><input type="hidden" name="kind" value="enrich_djinni" /><Submit className="btn ghost sm">{t("Update reply ratings")}</Submit></form>
           <form action={runTask}><input type="hidden" name="kind" value="crawl_boards" /><Submit className="btn ghost sm">{t("Crawl company pages")}</Submit></form>
+          <form action={runTask}><input type="hidden" name="kind" value="crawl_feeds" /><Submit className="btn ghost sm">{t("Crawl job sites")}</Submit></form>
           {jooble && <form action={runTask}><input type="hidden" name="kind" value="crawl_jooble" /><Submit className="btn ghost sm">{t("Crawl Jooble")}</Submit></form>}
         </div>
       </div>

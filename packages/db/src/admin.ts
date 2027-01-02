@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Sql } from "./client.js";
-import type { PayCurrency } from "@air/core";
+import { FEEDS, type PayCurrency } from "@air/core";
 import { accessUntil } from "./payments.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,7 +50,8 @@ export async function sourceHealth(sql: Sql): Promise<SourceHealth[]> {
       (select max(finished_at) from crawl_runs r where r.source = b.source and r.error is null) as last_ok,
       e.error as last_error, e.finished_at as last_error_at,
       (select count(*)::int from crawl_runs r where r.source = b.source and r.error is not null and r.started_at > now() - interval '24 hours') as failed
-    from (select distinct source from crawl_queries union select 'boards') b
+    from (select distinct source from crawl_queries union select 'boards'
+      union select distinct source from crawl_runs where source = any(${[...FEEDS]}) and started_at > now() - interval '7 days') b
     left join lateral (select error, finished_at from crawl_runs r where r.source = b.source and r.error is not null order by id desc limit 1) e on true
     order by b.source`;
   return rows.map((r) => ({ source: r.source, open: r.open, lastOk: r.last_ok, lastError: r.last_error, lastErrorAt: r.last_error_at, failed24h: r.failed }));
