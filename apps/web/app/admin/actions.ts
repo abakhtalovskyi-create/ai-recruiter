@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { CvExtraction } from "@air/core";
 import {
-  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, letters, listUsers, logAdmin, mailOn, payRefund, queueMail, requestTask, retryCv, saveQuery, seller, setBlocked, stopForDeletion, voiceOf,
+  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, letters, listUsers, logAdmin, mailOn, payRefund, refundedByHand, queueMail, requestTask, retryCv, saveQuery, seller, setBlocked, stopForDeletion, voiceOf,
 } from "@air/db";
 import type { Found } from "@/components/shell";
 import { requireAdmin } from "@/lib/auth";
@@ -52,6 +52,15 @@ export async function refund(form: FormData): Promise<void> {
   if (u && !r.sent && mailOn()) await queueMail(sql, { userId: u.id, to: u.email, kind: "refund", onceKey: `refund:${str(form, "request")}`, ...letters.refund(await voiceOf(sql, u.id), { amount: r.amount ?? 0, currency: r.currency ?? "USD", seller: seller() }) });
   await logAdmin(sql, admin.id, "refund", r.userId ?? undefined);
   redirect(`/admin/payments?done=${r.sent ? "sent" : "refund"}`);
+}
+
+/** The payment is too old for the provider, so the owner sent the money themselves. */
+export async function refundByHand(form: FormData): Promise<void> {
+  const admin = await requireAdmin(), r = await refundedByHand(sql, Math.trunc(Number(str(form, "request"))));
+  const u = r.ok && r.userId ? await getAccount(sql, r.userId) : undefined;
+  if (u && mailOn()) await queueMail(sql, { userId: u.id, to: u.email, kind: "refund", onceKey: `refund:${str(form, "request")}`, ...letters.refund(await voiceOf(sql, u.id), { amount: r.amount ?? 0, currency: r.currency ?? "USD", seller: seller() }) });
+  if (r.ok) await logAdmin(sql, admin.id, "refund_by_hand", r.userId ?? undefined);
+  redirect("/admin/payments?done=refund");
 }
 
 export async function block(form: FormData): Promise<void> {

@@ -10,7 +10,7 @@ import { currentUser } from "@/lib/auth";
 import { type Verdict, sampleCheck } from "@/lib/check";
 import { FIELDS, type Spot, market, snowing } from "@/lib/market";
 import { currentJobs } from "@/lib/jobs";
-import { offer } from "@/lib/pay";
+import { offer, promised } from "@/lib/pay";
 import { num } from "@/lib/ui";
 import { rich } from "@/lib/rich";
 import { cookies } from "next/headers";
@@ -18,7 +18,7 @@ import { getT, here } from "@/lib/i18n";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const t = await getT();
-  const [{ deleted }, user, o, me, jar] = await Promise.all([searchParams, currentUser(), offer(), here(), cookies()]);
+  const [{ deleted }, user, o, me, jar, promise] = await Promise.all([searchParams, currentUser(), offer(), here(), cookies(), promised()]);
   const m = await market(t, { chosen: jar.get("air_street")?.value, guess: me.country }), { spots, total } = m;
   const start = user ? "/app" : "/register", cta = user ? t("To my account") : t("Find my jobs"), active = spots.filter((s) => s.l === 3);
   // Only good examples: nobody asked us to hold a company up as a bad one.
@@ -69,7 +69,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         </div>
       </section>
 
-      <section className="keys" id="price"><div className="wrap"><h2>{t("Take your key")}</h2><Prices start={start} cta={cta} /></div></section>
+      <section className="keys" id="price"><div className="wrap"><h2>{t("Take your key")}</h2><Prices start={start} cta={cta} />
+        {promise && <p className="lead promise">{rich(t, "With a subscription you get a date. If you keep the plan and there’s no job by then, we return everything you paid. <a>How the guarantee works</a>", { a: (c) => <Link href={t.to("/guarantee")}>{c}</Link> })}</p>}</div></section>
 
       <section className="board">
         <div className="wrap">
@@ -77,7 +78,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           <div className="pins">
             <Missing start={start} />
             <Founder />
-            <Notice q={t("Are you a recruitment agency?")}><p>{t("No. We don’t place people in jobs, we don’t take money for that, and we don’t promise an offer. Every job is open to everyone at its source, and you can apply without us. The subscription is software that prepares your letters.")}</p></Notice>
+            <Notice q={t("Are you a recruitment agency?")}><p>{promise ? t("No. We don’t place people in jobs and take nothing from employers. Every job is open to everyone at its source. You apply yourself, and we return the money if you keep the plan and there’s no job by the date.") : t("No. We don’t place people in jobs, we don’t take money for that, and we don’t promise an offer. Every job is open to everyone at its source, and you can apply without us. The subscription is software that prepares your letters.")}</p></Notice>
             <Notice q={t("How do you know where the light is on?")}><p>{rich(t, "Where a board shows how often recruiters answer, the light is exactly that. Where it doesn’t, as on companies’ own career pages, the light means the job has just opened. Next to each window we say which one it is. <a>How exactly we count</a>", { a: (c) => <Link href={t.to("/how")}>{c}</Link> })}</p></Notice>
             <Notice q={t("Why not just ChatGPT?")}><p>{t("ChatGPT will write a letter, but it doesn’t know where anyone is home, and it easily adds experience you don’t have. Here you first see whether to knock at all, and every sentence is tied to a fact of yours.")}</p></Notice>
             <Notice q={t("Do you apply instead of me?")}><p>{t("No. We show where it’s worth it and prepare the text, and you send it. The recruiter meets a living person, and you know exactly what was sent.")}</p></Notice>
@@ -93,8 +94,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
 
       <section className="dawn">
         <div className="wrap">
-          <h2>{t("We don’t promise an offer")}</h2>
-          <p className="lead">{t("We promise not to walk you to dark windows. And the cat we’ll catch together somehow.")}</p>
+          <h2>{promise ? t("A job by the date, or your money back") : t("We don’t promise an offer")}</h2>
+          <p className="lead">{promise ? t("You keep the plan, we keep our word. And the cat we’ll catch together somehow.") : t("We promise not to walk you to dark windows. And the cat we’ll catch together somehow.")}</p>
           <Link className="btn big" href={start}>{cta}</Link>
         </div>
         <Roofs /><div className="us" aria-hidden="true"><Walker winter={winter} /><Cat size={50} /></div>

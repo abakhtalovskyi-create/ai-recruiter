@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { followUp, skillName, skillSpans } from "@air/core";
-import { type AppRow, linkToken, listApplications, loadProfile, sentThisWeek } from "@air/db";
+import { STEPS, followUp, skillName, skillSpans } from "@air/core";
+import { type AppRow, journeyOf, linkToken, listApplications, loadProfile, sentThisWeek } from "@air/db";
 import { Refresh } from "@/components/client";
 import { llmMode } from "@air/core/src/llm/claude-cli";
 import { Reading, Upload } from "@/components/cv";
@@ -16,12 +16,14 @@ import { lastCv, prefLists, prefValues } from "@/lib/cv-view";
 import { sql } from "@/lib/db";
 import { errorText } from "@/lib/errors";
 import { jobHref } from "@/lib/href";
+import { myPath } from "@/lib/path";
 import { myAccess } from "@/lib/pay";
 import { rankedFor } from "@/lib/ranked";
 import { toRow } from "@/lib/rows";
 import { msg } from "@air/core/src/i18n/t";
 import { rich } from "@/lib/rich";
 import { getT, here } from "@/lib/i18n";
+import { longDay } from "@/lib/ui";
 
 const WEEK_GOAL = 5;
 const waited = (a: AppRow) => Math.floor((Date.now() - (a.submittedAt ?? a.statusChangedAt).getTime()) / 86_400_000);
@@ -59,7 +61,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     );
   }
 
-  const [{ items, decisions }, apps, sent, [tg], access] = await Promise.all([rankedFor(p), listApplications(sql, user.id), sentThisWeek(sql, user.id), sql`select telegram_chat_id from profiles where user_id = ${user.id}`, myAccess(user.id)]);
+  const [j, { items, decisions }, apps, sent, [tg], access] = await Promise.all([journeyOf(sql, user.id), rankedFor(p), listApplications(sql, user.id), sentThisWeek(sql, user.id), sql`select telegram_chat_id from profiles where user_id = ${user.id}`, myAccess(user.id)]);
+  const way = j?.status === "active" ? (await myPath(p)).view : null, step = way?.week && STEPS[way.week.step];
   const done = new Set(apps.map((a) => a.jobId));
   const rows = items.filter((x) => decisions.get(x.job.id)?.decision !== "skip" && !done.has(x.job.id)).map((x) => toRow(t, x, decisions.get(x.job.id)?.decision));
   const start = rows.filter((r) => r.tier === "start"), fits = rows.filter((r) => r.tier !== "maybe").length, partly = rows.length - fits, saved = rows.filter((r) => r.decision), fresh = rows.filter((r) => r.age < 1).length;
@@ -100,9 +103,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </section>
       )}
 
+      {(!j || j.status === "talk") && <section className="part line" style={{ borderTop: "1px solid var(--line)" }}><span><b>{t("From needing a job to the first day at it")}</b><p className="muted">{j ? t("The answers are saved. What’s left is to choose a direction, and we’ll draw up the plan and the date.") : t("Six questions, and we’ll draw up a plan: the direction, a goal for every week and a date.")}</p></span><Link className="btn sm" href="/app/path">{j ? t("Choose a direction") : t("Make my plan")}</Link></section>}
+
       <section className="part">
         <h2>{t("This week")}</h2>
-        <div className="week"><span className="goal" aria-hidden="true">{Array.from({ length: WEEK_GOAL }, (_, i) => <i key={i} className={i < sent ? "on" : ""} />)}</span><span><b>{t("{sent} of {WEEK_GOAL} applications.", { sent, WEEK_GOAL })}</b> <span className="muted">{sent >= WEEK_GOAL ? t("The goal for the week is reached.") : t("Five precise ones give more than fifty identical ones.")}</span></span></div>
+        {way?.week && !way.j.pausedAt ? <>
+          <div className="week"><span className="goal" aria-hidden="true">{Array.from({ length: way.week.target }, (_, i) => <i key={i} className={i < way.week!.sent ? "on" : ""} />)}</span><span><b>{t("{sent} of {WEEK_GOAL} applications.", { sent: way.week.sent, WEEK_GOAL: way.week.target })}</b> <span className="muted">{way.j.guaranteed ? t("A job by {due}.", { due: longDay(t, way.j.dueAt!) }) : t("The plan runs until {due}.", { due: longDay(t, way.j.dueAt!) })}</span></span></div>
+          {step && <div className="todo"><div><h3>{t(step.title)}</h3><p className="muted">{way.week.stepAt ? t("The step of this week is done.") : t(step.why)}</p></div><Link className={`btn sm ${way.week.stepAt ? "ghost" : ""}`} href="/app/path">{way.week.stepAt ? t("My plan") : t("How to do it")}</Link></div>}
+        </> : <div className="week"><span className="goal" aria-hidden="true">{Array.from({ length: WEEK_GOAL }, (_, i) => <i key={i} className={i < sent ? "on" : ""} />)}</span><span><b>{t("{sent} of {WEEK_GOAL} applications.", { sent, WEEK_GOAL })}</b> <span className="muted">{sent >= WEEK_GOAL ? t("The goal for the week is reached.") : t("Five precise ones give more than fifty identical ones.")}</span></span></div>}
         {apps.length > 0 && <div className="stages">{STAGES.map(([name, st]) => { const n = apps.filter((a) => st.includes(a.status)).length; return (
           <Link key={name} href="/app/applications"><b>{n}</b><br /><span className="small">{t(name)}</span><span className="queue" aria-hidden="true">{Array.from({ length: Math.min(n, 40) }, (_, i) => <i key={i} />)}</span></Link>
         ); })}</div>}

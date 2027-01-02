@@ -184,3 +184,4 @@
   .gate form .btn { min-height:54px; }
   .who nav a { width:100%; }
 }
+.site .promise { margin-top:clamp(26px,3vw,40px); }

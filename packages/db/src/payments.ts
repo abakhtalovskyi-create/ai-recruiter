@@ -324,7 +324,7 @@ export async function checkSubscriptions(sql: Sql, pay: Pay, o: { now?: Date; se
 
 // ---- Refunds: the person asks with one button, somebody in the admin panel sends the money. ----
 
-export type RefundReason = "first_14_days" | "found_job" | "charged_after_stop" | "other";
+export type RefundReason = "first_14_days" | "found_job" | "charged_after_stop" | "guarantee" | "other";
 /** What can be returned for a payment right now, and why. Null when nothing. */
 export function refundable(o: { plan: string; amount: number; currency: PayCurrency; status: string; paidAt: Date | null; first: boolean }, now = new Date()): { amount: number; reason: RefundReason } | null {
   if (o.status !== "approved" || !o.paidAt || !o.amount || !isPlan(o.plan)) return null;
@@ -346,11 +346,11 @@ export async function askRefund(sql: Sql, userId: string, orderId: string, now =
   return r;
 }
 
-export interface RefundRow { id: number; orderId: string; email: string | null; userId: string | null; plan: string; paid: number; amount: number; currency: PayCurrency; provider: Provider; reason: RefundReason; at: Date; /** Sent to Paddle, which has yet to agree. */ sentAt: Date | null; doneAt: Date | null }
+export interface RefundRow { id: number; orderId: string; email: string | null; userId: string | null; plan: string; paid: number; amount: number; currency: PayCurrency; provider: Provider; reason: RefundReason; paidAt: Date | null; at: Date; /** Sent to Paddle, which has yet to agree. */ sentAt: Date | null; doneAt: Date | null }
 export async function refundRequests(sql: Sql, o: { userId?: string; open?: boolean } = {}): Promise<RefundRow[]> {
-  const rows = await sql`select r.*, o.plan, o.amount as paid, o.currency, o.provider, o.user_id, u.email from refund_requests r join orders o on o.id = r.order_id left join auth.users u on u.id = o.user_id
+  const rows = await sql`select r.*, o.plan, o.amount as paid, o.paid_at, o.currency, o.provider, o.user_id, u.email from refund_requests r join orders o on o.id = r.order_id left join auth.users u on u.id = o.user_id
     where ${o.userId ? sql`o.user_id = ${o.userId}` : sql`true`} and ${o.open ? sql`r.done_at is null` : sql`true`} order by r.created_at desc limit 100`;
-  return rows.map((r) => ({ id: Number(r.id), orderId: r.order_id, email: r.email, userId: r.user_id, plan: r.plan, paid: r.paid, amount: r.amount, currency: r.currency, provider: r.provider, reason: r.reason, at: r.created_at, sentAt: r.sent_at, doneAt: r.done_at }));
+  return rows.map((r) => ({ id: Number(r.id), orderId: r.order_id, email: r.email, userId: r.user_id, plan: r.plan, paid: r.paid, amount: r.amount, currency: r.currency, provider: r.provider, reason: r.reason, paidAt: r.paid_at, at: r.created_at, sentAt: r.sent_at, doneAt: r.done_at }));
 }
 
 /** Money has left for the card: access ends with it, and the request is closed. */
@@ -385,6 +385,17 @@ export async function payRefund(sql: Sql, pay: Pay, requestId: number, o: { now?
   if (waits) { await sql`update refund_requests set sent_at = ${now} where id = ${requestId}`; return { ok: true, sent: true, ...who }; }
   await markRefunded(sql, r.order_id, r.amount, now);
   return { ok: true, ...who };
+}
+
+/** Paddle returns money to a card only this long after the payment. */
+export const PADDLE_REFUND_DAYS = 120;
+export const tooOldForPaddle = (r: Pick<RefundRow, "provider" | "paidAt">, now = new Date()) => r.provider === "paddle" && !!r.paidAt && +now - +r.paidAt > (PADDLE_REFUND_DAYS - 1) * DAY;
+/** The owner sent the money by a transfer, because the payment is too old to be returned the way it came. */
+export async function refundedByHand(sql: Sql, requestId: number, now = new Date()): Promise<{ ok: boolean; userId?: string | null; amount?: number; currency?: PayCurrency }> {
+  const [r] = await sql`select r.amount, r.order_id, o.user_id, o.currency from refund_requests r join orders o on o.id = r.order_id where r.id = ${requestId} and r.done_at is null and r.sent_at is null`;
+  if (!r) return { ok: false };
+  await markRefunded(sql, r.order_id, r.amount, now);
+  return { ok: true, userId: r.user_id, amount: r.amount, currency: r.currency };
 }
 
 /** Renewals to warn about: three days ahead, once per charge. */

@@ -399,3 +399,24 @@ summary { min-height:44px; padding:11px 0; line-height:1.4; cursor:pointer; }
 .cover i { display:block; height:26px; border-radius:6px; background:var(--low); margin-bottom:8px; }
 .cover .c3 i { background:var(--go); } .cover .c2 i { background:var(--mid); } .cover .c1 i { background:var(--ink-3); } .cover .c0 i { background:var(--side); }
 .cover span { font-size:14px; line-height:1.3; display:block; padding-right:8px; }
+
+/* The way to a job: seven stages, and a window for every week. */
+.way { list-style:none; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; padding:0; margin:0 0 22px; }
+.way li { margin:0; font-size:14px; line-height:1.25; color:var(--ink-2); }
+.way i { display:block; height:6px; border-radius:3px; background:var(--line); margin-bottom:8px; }
+.way .past i { background:var(--ink); } .way [aria-current] i { background:var(--sun); } .way [aria-current] { color:var(--ink); font-weight:600; }
+.weeks { display:flex; flex-wrap:wrap; gap:8px; margin:26px 0 10px; }
+.weeks i { width:26px; height:34px; border-radius:2px; background:#1b2853; box-shadow:inset 0 0 0 2px #34457f; }
+.weeks .on { background:linear-gradient(90deg,transparent 46%,#8a5a12 46% 54%,transparent 54%),linear-gradient(transparent 44%,#8a5a12 44% 50%,transparent 50%),#ffc53d; box-shadow:0 0 14px rgba(255,197,61,.45); }
+.weeks .off { background:#0c142e; box-shadow:inset 0 0 0 2px #222f5c; } .weeks .now { box-shadow:inset 0 0 0 2.500px #ffc53d; }
+.path > .muted { margin:0; } .mine-sub + p { margin:12px 0 20px; max-width:72ch; }
+.tips { padding:0; list-style:none; margin-top:12px; max-width:72ch; } .tips li { padding:14px 0; margin:0; border-top:1px solid var(--line); }
+.talk fieldset { margin-top:26px; } .talk fieldset:first-child { margin-top:0; } .talk label[for] { margin-top:26px; }
+.step-note { max-width:620px; } .step-note label { margin-top:4px; } .step-note .btn { margin-top:10px; }
+.step-done { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; } .step-done .speech { margin:0; }
+.step-done .link { min-height:44px; } .todo .goal { margin-top:10px; }
+@media (max-width:860px) {
+  .way { gap:4px; margin-bottom:16px; } .way span { display:none; } .way [aria-current] span { display:block; white-space:nowrap; width:max-content; }
+  .way li:nth-child(n+5)[aria-current] { direction:rtl; } .way li:nth-child(n+5) span { direction:ltr; }
+  .weeks { gap:6px; } .weeks i { width:22px; height:29px; }
+}
