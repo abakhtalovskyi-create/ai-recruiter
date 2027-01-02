@@ -62,7 +62,7 @@ if (token) {
 }
 if (joobleKey) await boss.work(Q.jooble, async () => crawlJooble(sql, { fetch: http, key: joobleKey, log }));
 await boss.work(Q.boards, async () => crawlBoards(sql, { fetch: http, log }));
-await boss.work(Q.feeds, async () => crawlFeeds(sql, { fetch: http, feeds, log }));
+await boss.work(Q.feeds, async () => crawlFeeds(sql, { fetch: http, feeds, log, himalayasKey: process.env.HIMALAYAS_API_KEY }));
 await boss.work(Q.dou, async () => crawlDou(sql, { fetch: http, log }));
 
 // CVs and admin buttons: checked every few seconds, so an uploaded CV starts parsing right away.

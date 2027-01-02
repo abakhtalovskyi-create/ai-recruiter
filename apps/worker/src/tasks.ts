@@ -76,13 +76,13 @@ export async function crawlBoards(sql: Sql, o: TaskOpts & { pauseMs?: number }):
  * Job sites with open feeds, each at its own pace and saved page by page. A site that fails half-way
  * keeps what it gave. They show only their newest jobs, so a job is gone after a week unseen or on its last day.
  */
-export async function crawlFeeds(sql: Sql, o: TaskOpts & { feeds: readonly FeedSource[]; pauseMs?: number; pages?: number }): Promise<{ seen: number; inserted: number; closed: number; failed: string[] }> {
+export async function crawlFeeds(sql: Sql, o: TaskOpts & { feeds: readonly FeedSource[]; pauseMs?: number; pages?: number; himalayasKey?: string }): Promise<{ seen: number; inserted: number; closed: number; failed: string[] }> {
   const now = o.now ?? (() => new Date()), out = { seen: 0, inserted: 0, closed: 0, failed: [] as string[] };
   await Promise.all(o.feeds.map(async (source) => {
     const run = await startRun(sql, source, source), r = { seen: 0, inserted: 0, closed: 0 }, met = new Set<string>();
     let error: string | undefined;
     try {
-      for await (const page of readFeed(source, { fetch: o.fetch, sleep, delayMs: o.delayMs, pauseMs: o.pauseMs, pages: o.pages })) {
+      for await (const page of readFeed(source, { fetch: o.fetch, sleep, delayMs: o.delayMs, pauseMs: o.pauseMs, pages: o.pages, himalayasKey: o.himalayasKey })) {
         const old = +now() - BOARD_DAYS * 86_400_000;
         const jobs = page.filter((j) => !met.has(j.id) && !!met.add(j.id) && (!j.publishedAt || Date.parse(j.publishedAt) > old) && !(Date.parse(j.signals?.expiresAt ?? "") <= +now()));
         const s = await saveJobs(sql, jobs, now());

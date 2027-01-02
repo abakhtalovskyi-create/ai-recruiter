@@ -20,7 +20,7 @@ if (process.argv.includes("--boards")) {
   process.exit(0);
 }
 if (process.argv.includes("--feeds")) {
-  console.log(JSON.stringify(await crawlFeeds(sql, { fetch: http, log, feeds: feedsOn(process.env.FEEDS_AGREED), ...(arg("--pages") && { pages: Number(arg("--pages")) }) })));
+  console.log(JSON.stringify(await crawlFeeds(sql, { fetch: http, log, himalayasKey: process.env.HIMALAYAS_API_KEY, feeds: feedsOn(process.env.FEEDS_AGREED), ...(arg("--pages") && { pages: Number(arg("--pages")) }) })));
   await sql.end();
   process.exit(0);
 }

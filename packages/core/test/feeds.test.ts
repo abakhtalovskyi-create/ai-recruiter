@@ -23,6 +23,7 @@ describe("job sites with open feeds", () => {
       .toMatchObject({ title: "QA Engineer & Tester", locations: ["Poland", "Ukraine"], employmentType: "full-time", publishedAt: "2027-01-01T08:00:00.000Z", salary: { min: 83200, max: 124800 } });
     expect(parseRemotive({ jobs: [{ id: 1, url: "https://remotive.com/remote-jobs/1", title: "Designer", company_name: "D", candidate_required_location: "Europe, UK", salary: "$50k - $60k", publication_date: "2027-01-01T08:00:00", description: "" }] })[0]).toMatchObject({ locations: ["Europe", "UK"], salary: { min: 50000, max: 60000 } });
     expect(parseArbeitnow({ data: [{ slug: "dev-1", company_name: "E", title: "Java Developer", remote: false, url: "https://www.arbeitnow.com/jobs/dev-1", location: "Berlin", created_at: 1798800000, description: "" }] })[0]).toMatchObject({ id: "arbeitnow:arbeitnow:dev-1", workplace: "unknown", locations: ["Berlin"] });
+    expect(parseArbeitnow({ data: ["https://www.arbeitnow.nl/jobs/x", "https://arbeitnow.nl.evil.com/x"].map((url) => ({ slug: "x", company_name: "E", title: "Java Developer", url })) })).toHaveLength(1);
   });
   it("drops broken rows and links that leave the site, and reports a changed feed", () => {
     expect(parseHimalayas({ jobs: [{ title: 1 }, himalaya({ applicationLink: "javascript:alert(1)" }), himalaya({ applicationLink: "https://himalayas.app.evil.com/x" }), himalaya()] })).toHaveLength(1);
@@ -31,6 +32,15 @@ describe("job sites with open feeds", () => {
   it("asks Remotive and Arbeitnow first", () => {
     expect(feedsOn()).toEqual(["himalayas", "remoteok", "jobicy"]);
     expect(feedsOn(" Remotive ,nonsense")).toEqual(["himalayas", "remoteok", "jobicy", "remotive"]);
+  });
+  it("asks Himalayas for Ukraine first, sends the key, and stops when the day's limit is over", async () => {
+    const calls: [string, unknown][] = [], waits: number[] = [];
+    const fetch = (async (url: string, headers?: unknown) => { calls.push([url, headers]); return calls.length < 3 ? { ok: true, status: 200, json: async () => ({ jobs: [himalaya()] }) } : { ok: false, status: 429, headers: { get: () => "20752" } }; }) as unknown as Fetch;
+    const got: string[] = [];
+    await expect((async () => { for await (const page of readFeed("himalayas", { fetch, sleep: async (ms) => waits.push(ms), delayMs: 1, himalayasKey: "K" })) got.push(...page.map((j) => j.id)); })()).rejects.toThrow("free again in 6 h");
+    expect(got).toHaveLength(2);
+    expect(waits).toEqual([1, 1]);
+    expect(calls[0]).toEqual(["https://himalayas.app/jobs/api/search?q=software%20engineer&country=UA&sort=recent&page=1", { authorization: "Bearer K" }]);
   });
   it("follows the cursor, waits after 429 and keeps digital jobs only", async () => {
     const urls: string[] = [], waits: number[] = [], row = (id: number, jobTitle: string) => ({ id, url: `https://jobicy.com/jobs/${id}`, jobTitle, companyName: "C" });

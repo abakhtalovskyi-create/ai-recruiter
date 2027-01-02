@@ -53,11 +53,13 @@ function toJob(source: FeedSource, r: Raw): Job {
 /** One malformed posting does not spoil the page; a link that leads elsewhere than the site itself is not taken. */
 function readAll<S extends z.ZodType>(source: FeedSource, shape: S, rows: unknown[], f: (x: z.infer<S>) => Raw): Job[] {
   const home = new URL(FEED_HOME[source]).hostname.replace(/^www\./, "");
+  // Arbeitnow sends Dutch jobs to arbeitnow.nl, British ones to arbeitnow.co.uk and so on.
+  const own = (h: string) => h === home || h.endsWith(`.${home}`) || (source === "arbeitnow" && /^(?:www\.)?arbeitnow\.(?:[a-z]{2}|co\.uk)$/.test(h));
   return rows.flatMap((x) => {
     const p = shape.safeParse(x);
     if (!p.success) return [];
     const job = toJob(source, f(p.data)), at = URL.canParse(job.url) ? new URL(job.url) : null;
-    return at?.protocol === "https:" && (at.hostname === home || at.hostname.endsWith(`.${home}`)) ? [job] : [];
+    return at?.protocol === "https:" && own(at.hostname) ? [job] : [];
   });
 }
 /** A feed that changed its shape must show up as an error, not as an empty day. */
@@ -115,7 +117,7 @@ export const parseArbeitnow = (body: unknown): Job[] => readAll("arbeitnow", Arb
 export const HIMALAYAS_QUERIES = ["software engineer", "frontend developer", "backend developer", "full stack developer", "mobile developer", "devops engineer", "qa engineer", "data engineer", "data analyst", "machine learning engineer",
   "security engineer", "product manager", "project manager", "business analyst", "product designer", "graphic designer", "digital marketing", "content writer", "technical support", "customer success", "recruiter", "account executive"] as const;
 
-export interface FeedOpts { fetch: Fetch; sleep: (ms: number) => Promise<unknown>; /** Between requests to one site. */ delayMs?: number; /** After "too many requests", longer each time. */ pauseMs?: number; /** Pages to read at most, per query where there are queries. */ pages?: number }
+export interface FeedOpts { fetch: Fetch; sleep: (ms: number) => Promise<unknown>; /** Between requests to one site. */ delayMs?: number; /** After "too many requests", longer each time. */ pauseMs?: number; /** Pages to read at most, per query where there are queries. */ pages?: number; /** A free key from himalayas.app/signup/developer. Without one all keyless callers in the world share one daily allowance. */ himalayasKey?: string }
 
 /** Reads a site page by page, so that a big feed never sits in memory whole. Only jobs done at a computer come out. */
 export async function* readFeed(source: FeedSource, o: FeedOpts): AsyncGenerator<Job[]> {
@@ -124,17 +126,21 @@ export async function* readFeed(source: FeedSource, o: FeedOpts): AsyncGenerator
     for (let n = 0; ; n++) {
       if (!first) await o.sleep(o.delayMs ?? 1500);
       first = false;
-      const r = await o.fetch(url);
+      const r = await o.fetch(url, source === "himalayas" && o.himalayasKey ? { authorization: `Bearer ${o.himalayasKey}` } : undefined);
       if (r.ok) return r.json();
+      // "Come back in six hours" is the end of today's allowance: what we have got so far stays.
+      const after = Number(r.headers?.get("retry-after")) * 1000 || 0;
+      if (r.status === 429 && after > 300_000) throw new SourceError(source, source, 429, `daily limit reached, free again in ${Math.ceil(after / 3_600_000)} h`);
       if (r.status !== 429 || n === 3) throw new SourceError(source, source, r.status, "feed fetch failed");
-      await o.sleep((o.pauseMs ?? 60_000) * (n + 1));
+      await o.sleep(Math.max(after, (o.pauseMs ?? 60_000) * (n + 1)));
     }
   };
   const ours = (jobs: Job[]) => jobs.filter((j) => isDigital(j.title));
   switch (source) {
     case "himalayas":
-      for (const q of HIMALAYAS_QUERIES) for (let page = 1; page <= (o.pages ?? 5); page++) {
-        const jobs = parseHimalayas(await get(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}&sort=recent&page=${page}`));
+      // Most of its jobs are for the US alone, so what is open to people in Ukraine is asked for separately, and first.
+      for (const where of ["&country=UA", ""]) for (const q of HIMALAYAS_QUERIES) for (let page = 1; page <= (o.pages ?? (o.himalayasKey ? 3 : 1)); page++) {
+        const jobs = parseHimalayas(await get(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}${where}&sort=recent&page=${page}`));
         if (!jobs.length) break;
         yield ours(jobs);
       }
