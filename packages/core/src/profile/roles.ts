@@ -97,6 +97,12 @@ export const ROLES: Record<string, Role> = {
     weak: wholeWords("support"),
     kinds: { success: wholeWords("(?:customer|client) success|csm") }, apart: ["success"], strict: true,
   },
+  ops: {
+    label: "Operations Manager",
+    re: wholeWords("coo|chief operating officer|(?:director|head|vp|vice president),?(?: of)? (?:business )?operations|(?:business )?operations (?:director|manager|lead)|операційн\\p{L}* (?:директор\\p{L}*|менеджер\\p{L}*)"),
+    not: wholeWords("(?:sales|marketing|revenue|people|product|design|it|security|network|data|legal|clinical|warehouse|store|retail|field|hr|finance|customer|support) operations"),
+  },
+  ceo: { label: "CEO", re: wholeWords("ceo|chief executive officer|managing director|(?:генеральн|виконавч)\\p{L}* директор\\p{L}*"), not: wholeWords("(?:assistant|office|advisor|staff)(?: to| of)?(?: the)? (?:ceo|managing director)|ceo(?:'s|’s)? (?:office|assistant)") },
   finance: { label: "Accountant", re: wholeWords("accountant|bookkeeper|comptable|contador\\p{L}*|contable|buchhalter\\p{L}*|finanzas|finanças|finance|financial (?:analyst|manager)|бухгалтер\\p{L}*|фінанс\\p{L}*") },
   writer: { label: "Technical Writer", re: wholeWords("technical writer|tech writer|технічн\\p{L}* письменни\\p{L}*") },
   assistant: { label: "Personal Assistant", re: wholeWords("(?:personal|executive|virtual) assistant|office manager|асистент\\p{L}*|офіс[ -]менеджер\\p{L}*|помічни\\p{L}*") },
