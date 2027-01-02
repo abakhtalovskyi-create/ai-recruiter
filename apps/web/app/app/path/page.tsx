@@ -3,13 +3,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type Direction, type Market, type ProofProfile, ROLE_CHOICES, STAGES, STAGE_NAMES, STEPS, marketOf, money, needAdvice, skillName, stageOf } from "@air/core";
 import { type Journey, type View, covered, journeyOf, loadProfile, refundRequests, whyNoPromise } from "@air/db";
+import { Again, Studying } from "@/components/analysis";
 import { Claim, Found, Keep, Pause, StepDone, StillLooking, TakePromise, Talk, TalkAgain, Turn } from "@/components/path";
 import { msg } from "@air/core/src/i18n/t";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { getT, here } from "@/lib/i18n";
 import { currentJobs } from "@/lib/jobs";
-import { around, myPath, ownMarket, weeksFor } from "@/lib/path";
+import { around, myAnalysis, myPath, ownMarket, weeksFor } from "@/lib/path";
 import { rich } from "@/lib/rich";
 import type { W } from "@/lib/t";
 import { day, longDay, num } from "@/lib/ui";
@@ -37,6 +38,7 @@ export default async function Path({ searchParams }: { searchParams: Promise<{ a
   if (!(await currentJobs()).length) return <div className="page"><div className="blank"><h2>{t("Still collecting jobs")}</h2><p>{t("There’s nothing to compare with yet. Look in again in a few hours.")}</p></div></div>;
 
   const own = await ownMarket(p), market = marketOf(own.jobs), canWiden = p.workplaces.length > 0 && p.workplaces.length < 3;
+  const read = await myAnalysis(p, j.need), personal = read?.done?.analysis;
   if (j.status === "talk") {
     const weeks = weeksFor(p, p.targetRoles[0] ?? "", country), tips = needAdvice(t, j.need, { market, weeks, canWiden }), show = j.need.open !== "stay" || market !== "enough" || j.need.why === "fading";
     return (
@@ -45,7 +47,8 @@ export default async function Path({ searchParams }: { searchParams: Promise<{ a
           <p className="mine-sub">{rich(t, "{role}: in 30 days we’ve found <b>{jobs}</b> {jobs, plural, one{live job} other{live jobs}} open to you by country, format, language and level. Five applications a week need at least 20.", { b: (c) => <b>{c}</b>, role: p.targetRoles.join(", "), jobs: own.jobs })}</p>
           <p>{t("Your plan here would be {weeks} weeks long, until {date}. That’s about twice as long as a usual search, so there’s room for bad weeks.", { weeks, date: longDay(t, new Date(Date.now() + weeks * 604_800_000)) })}</p>
           <Keep>{t("Stay with it and begin")}</Keep></section>
-        {tips.length > 0 && <section className="part"><h2>{t("What follows from your answers")}</h2><ul className="tips">{tips.map((x) => <li key={x}>{x}</li>)}</ul></section>}
+        {read && <Read t={t} r={read} p={p} going={false} />}
+        {!personal && tips.length > 0 && <section className="part"><h2>{t("What follows from your answers")}</h2><ul className="tips">{tips.map((x) => <li key={x}>{x}</li>)}</ul></section>}
         {show && <Around p={p} going={false} />}
         <section className="part"><h2>{t("Your answers")}</h2><TalkAgain v={j.need} /></section>
       </div>
@@ -55,7 +58,7 @@ export default async function Path({ searchParams }: { searchParams: Promise<{ a
   const { view: v, left, apps } = await myPath(p);
   if (!v) return null;
   const talks = apps.filter((a) => ["screen", "interview", "final"].includes(a.status)).length, offers = apps.filter((a) => a.status === "offer").length;
-  const at = stageOf({ need: true, started: true, cv: true, sent: apps.length, talks, offers, found: false }), w = v.week, step = w && STEPS[w.step];
+  const at = stageOf({ need: true, started: true, cv: true, sent: apps.length, talks, offers, found: false }), w = v.week, step = w && STEPS[w.step], mine = w && personal?.steps.find((s) => s.step === w.step)?.how;
   const no = j.guaranteed ? "already" : await whyNoPromise(sql, user.id, { country, jobs: own.jobs }), owed = j.guaranteed ? sumOf(t, await covered(sql, v.j)) : "";
   const due = longDay(t, v.j.dueAt!), won = v.j.guaranteed && v.over && v.score.counted >= v.score.needed;
   return (
@@ -74,10 +77,12 @@ export default async function Path({ searchParams }: { searchParams: Promise<{ a
           <div className="todo"><div><h3>{w.target ? t("{sent} of {target} applications", { sent: w.sent, target: w.target }) : t("No applications needed this week")}</h3>
             <p className="muted">{w.sent >= w.target ? t("The goal for the week is reached.") : w.target < 5 ? t("There are fewer suitable jobs than usual, so the goal is smaller too.") : t("{left, plural, one{# job is} other{# jobs are}} open to you. Start from the top of the list: those fit best.", { left })}</p>
             <span className="goal" aria-hidden="true">{Array.from({ length: w.target }, (_, i) => <i key={i} className={i < w.sent ? "on" : ""} />)}</span></div><Link className={`btn sm ${w.sent >= w.target ? "ghost" : ""}`} href="/app/jobs">{t("To the jobs")}</Link></div>
-          <div className="todo"><div><h3>{t(step.title)}</h3><p className="muted">{t(step.why)}</p><p>{t(step.how)}</p></div>{"href" in step && !w.stepAt && <Link className="btn ghost sm" href={step.href!}>{t("Open")}</Link>}<div className="say"><StepDone key={w.n} n={w.n} ask={t(step.ask)} note={w.note} /></div></div>
+          <div className="todo"><div><h3>{t(step.title)}</h3><p className="muted">{t(step.why)}</p><p>{mine ?? t(step.how)}</p></div>{"href" in step && !w.stepAt && <Link className="btn ghost sm" href={step.href!}>{t("Open")}</Link>}<div className="say"><StepDone key={w.n} n={w.n} ask={t(step.ask)} note={w.note} /></div></div>
           {w.counts ? <p className="notice ok" style={{ marginTop: 16 }}>{t("This week is counted. The window is lit.")}</p> : v.j.guaranteed && !w.paid && <p className="notice" style={{ marginTop: 16 }}>{rich(t, "This week won’t count without a subscription. <a>Renew it</a>", { a: (c) => <Link href="/app/billing">{c}</Link> })}</p>}
         </section>
       )}
+
+      {read && <Read t={t} r={read} p={p} going />}
 
       {v.j.guaranteed && !v.over ? <Promise_ t={t} v={v} owed={owed} /> : !v.over && (!no || ["no_access", "market", "full"].includes(no)) ? <Offer t={t} no={no} jobs={own.jobs} /> : null}
 
@@ -129,6 +134,29 @@ function Offer({ t, no, jobs }: { t: W; no: string | null; jobs: number }) {
         : no === "full" ? <p>{t("We’ve begun with a small group, and all the places are taken. The plan works the same way without the guarantee.")}</p>
           : <><p>{t("Keep four weeks out of five: the applications and the step. If there’s no job by the date, we return every payment made for the plan. The count begins on the day you agree.")}</p>
             {no === "no_access" ? <p>{rich(t, "It comes with a subscription. <a>Choose one</a>, <b>read the rules</b>", { a: (c) => <Link href="/app/billing">{c}</Link>, b: (c) => <Link href={t.to("/guarantee")} target="_blank">{c}</Link> })}</p> : <TakePromise rules={t.to("/guarantee")} />}</>}
+    </section>
+  );
+}
+
+/** What Claude saw in this very person, with the evidence. On the way it is folded: the week comes first. */
+function Read({ t, r, p, going }: { t: W; r: NonNullable<Awaited<ReturnType<typeof myAnalysis>>>; p: ProofProfile; going: boolean }) {
+  const a = r.done?.analysis, d = a?.direction;
+  if (!a) return <section className="part"><h2>{t("What gets in your way")}</h2>{r.open ? <Studying /> : <p className="muted">{t("We couldn’t make a personal read this time. The plan is counted from your answers and live jobs.")}</p>}{!r.open && r.mayAsk === "yes" && <Again>{t("Try again")}</Again>}</section>;
+  const more = (
+    <>
+      {d && <><h3>{d.choice === "stay" ? t("Stay in your direction") : d.choice === "add" ? t("Add a direction: {role}", { role: d.role }) : t("Change direction: {role}", { role: d.role })}</h3><p>{d.why}</p>{d.role && !p.targetRoles.includes(d.role) && <Turn role={d.role} going={going} />}</>}
+      {a.strengths.length > 0 && <><h3>{t("What to lean on")}</h3><ul className="tips">{a.strengths.map((s) => <li key={s.text}>{s.text}</li>)}</ul></>}
+      {a.headline && <><h3>{t("A headline for your CV")}</h3><p className="speech">{a.headline}</p></>}
+      {a.questions.length > 0 && <><h3>{t("What we’d like to know")}</h3><ul className="tips">{a.questions.map((q) => <li key={q}>{q}</li>)}</ul><Link className="btn ghost sm" href="/app/profile#facts">{t("Add it to the facts")}</Link></>}
+    </>
+  );
+  return (
+    <section className="part read-me"><h2>{t("What gets in your way")}</h2>
+      {a.summary.length > 0 && <p>{a.summary.join(" ")}</p>}
+      {a.blockers.map((b) => <div key={b.title} className="todo"><div><h3>{b.title}</h3><p className="muted">{b.why}</p><p>{b.fix}</p></div></div>)}
+      {going ? <details><summary>{t("Direction, strengths and questions")}</summary>{more}</details> : more}
+      {r.open ? <Studying /> : <div className="between" style={{ marginTop: 18 }}><p className="muted small">{t("Claude read this on {at} from your confirmed facts, answers and live jobs. It can be wrong: check it against what you know.", { at: day(t, r.done!.at) })}{r.done!.stale && ` ${t("Your answers or facts have changed since.")}`}</p>
+        {r.mayAsk === "yes" ? <Again>{t("Read me anew")}</Again> : r.mayAsk === "paid" && r.done!.stale && <Link className="btn ghost sm" href="/app/billing">{t("A new read comes with a subscription")}</Link>}</div>}
     </section>
   );
 }

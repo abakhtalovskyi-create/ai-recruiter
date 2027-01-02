@@ -27,6 +27,7 @@ export function Talk({ v, after }: { v?: Need; after?: () => void }) {
       <label htmlFor="never">{t("What must not happen again?")}</label>
       <textarea id="never" name="never" rows={2} maxLength={300} defaultValue={v?.never} placeholder={t("For example: calls at night, a manager who decides everything")} />
       <p className="hint">{t("You can leave it empty. We’ll remind you of it before you accept an offer.")}</p>
+      <p className="hint">{t("The AI model Claude reads these answers together with your confirmed facts to give advice. Leave out health, family and other people’s names.")}</p>
       {error && <p className="notice error" role="alert" style={{ marginTop: 16 }}>{error}</p>}
       <button className="btn" disabled={busy} style={{ marginTop: 22 }}>{busy ? t("Saving…") : v ? t("Save") : t("Show me the way")}</button>
     </form>
@@ -38,7 +39,7 @@ export function TalkAgain({ v }: { v: Need }) {
 }
 
 /** Does something on the server once, and says what came of it. */
-function useGo() {
+export function useGo() {
   const t = useT(), toast = useToast(), [busy, start] = useTransition();
   return { t, toast, busy, go: (f: () => Promise<void>) => start(async () => { try { await f(); } catch { toast(t("We couldn’t save it. Check your internet connection."), { bad: true }); } }) };
 }

@@ -1,4 +1,5 @@
 import { type CoachWeek, ENOUGH, MARKET_ENOUGH, type Need, PAUSE_DAYS, type Score, type StepKey, WEEK_GOAL, type Width, isStep, narrower, nextStep, score, weekCounts, weekTarget } from "@air/core";
+import { advisedSteps } from "./analysis.js";
 import type { Sql } from "./client.js";
 import { accessUntil, paywall } from "./payments.js";
 
@@ -47,7 +48,7 @@ export async function saveNeed(sql: Sql, userId: string, need: Need): Promise<vo
 }
 
 export interface Start { role: string; changed: boolean; width: Width; weeks: number; now?: Date; bottleneck?: CoachWeek["bottleneck"] }
-const first = (need: Need, changed: boolean) => nextStep([], { newcomer: changed || need.why === "first", urgent: need.why === "lost" || need.why === "soon" });
+const first = (need: Need, changed: boolean, lead: StepKey[]) => nextStep([], { lead, newcomer: changed || need.why === "first", urgent: need.why === "lost" || need.why === "soon" });
 
 /** Chooses the direction and sets the date. Another direction later begins a new count, and the payments already covered stay covered. */
 export async function startJourney(sql: Sql, userId: string, s: Start): Promise<Journey | null> {
@@ -68,7 +69,7 @@ async function begin(tx: Sql, was: Record<string, any>, s: Start & { now: Date }
         values (${was.user_id}, 'active', ${tx.json(was.need)}, ${s.role}, ${s.changed}, ${tx.json(s.width as never)}, ${s.weeks}, ${s.now}, ${due}, ${!!g}, ${g ? tx.json(g.terms as never) : null}, ${g?.from ?? null}) returning *`
     : await tx`update journeys set status = 'active', role = ${s.role}, changed = ${s.changed}, width = ${tx.json(s.width as never)}, term_weeks = ${s.weeks}, started_at = ${s.now}, due_at = ${due},
         guaranteed = ${!!g}, terms = ${g ? tx.json(g.terms as never) : null}, covers_from = ${g?.from ?? null} where id = ${was.id} returning *`;
-  await tx`insert into journey_weeks (journey_id, n, starts_at, ends_at, step) values (${r!.id}, 1, ${s.now}, ${new Date(+s.now + WEEK)}, ${first(was.need, s.changed)})`;
+  await tx`insert into journey_weeks (journey_id, n, starts_at, ends_at, step) values (${r!.id}, 1, ${s.now}, ${new Date(+s.now + WEEK)}, ${first(was.need, s.changed, await leadOf(tx, was.user_id))})`;
   return toJourney(r!);
 }
 
@@ -113,7 +114,7 @@ async function catchUp(sql: Sql, j: Journey, now: Date, bottleneck?: CoachWeek["
     const weeks = await sql`select n, ends_at, step, step_at from journey_weeks where journey_id = ${j.id} order by n`, last = weeks.at(-1);
     if (!last || last.ends_at > now || last.n >= j.termWeeks) return j;
     const done = weeks.filter((w) => w.step_at && isStep(w.step)).map((w) => w.step as StepKey);
-    const step = nextStep(done, { bottleneck, newcomer: j.changed || j.need.why === "first", urgent: j.need.why === "lost" || j.need.why === "soon" });
+    const step = nextStep(done, { bottleneck, lead: await leadOf(sql, j.userId), newcomer: j.changed || j.need.why === "first", urgent: j.need.why === "lost" || j.need.why === "soon" });
     await sql`insert into journey_weeks (journey_id, n, starts_at, ends_at, step) values (${j.id}, ${last.n + 1}, ${last.ends_at}, ${new Date(+last.ends_at + WEEK)}, ${step}) on conflict do nothing`;
   }
 }
@@ -128,6 +129,8 @@ async function endPause(sql: Sql, j: Journey, at: Date): Promise<Journey | null>
     return toJourney(r);
   }) as Promise<Journey | null>;
 }
+
+const leadOf = async (sql: Sql, userId: string) => (await advisedSteps(sql, userId)).map((s) => s.step);
 
 export async function weeksOf(sql: Sql, j: Journey): Promise<Week[]> {
   const rows = await sql`select w.*, (select count(*)::int from applications a where a.user_id = ${j.userId} and a.status <> 'draft' and a.submitted_at >= w.starts_at and a.submitted_at < w.ends_at) as sent,

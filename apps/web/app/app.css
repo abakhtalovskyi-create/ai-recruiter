@@ -420,3 +420,4 @@ summary { min-height:44px; padding:11px 0; line-height:1.4; cursor:pointer; }
   .way li:nth-child(n+5)[aria-current] { direction:rtl; } .way li:nth-child(n+5) span { direction:ltr; }
   .weeks { gap:6px; } .weeks i { width:22px; height:29px; }
 }
+.read-me h3 { font:700 19px/1.25 var(--display); margin:22px 0 4px; } .read-me .todo h3 { margin:0; } .read-me > p, .read-me p { max-width:72ch; }

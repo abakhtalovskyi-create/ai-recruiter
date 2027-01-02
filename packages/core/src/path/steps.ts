@@ -28,8 +28,8 @@ const ORDER: StepKey[] = ["headline", "numbers", "people", "story", "follow", "s
 const AGAIN: StepKey[] = ["people", "follow", "skill", "lessons"];
 
 /** The step of a new week: first what the numbers ask for, then the usual order. done: steps of the past weeks, oldest first. */
-export function nextStep(done: StepKey[], o: { bottleneck?: CoachWeek["bottleneck"]; newcomer?: boolean; urgent?: boolean } = {}): StepKey {
-  const had = new Set(done), want = [...(o.bottleneck ? CURE[o.bottleneck] : []), ...(o.urgent ? (["people"] as const) : []), ...(o.newcomer ? (["projects"] as const) : []), ...ORDER];
+export function nextStep(done: StepKey[], o: { bottleneck?: CoachWeek["bottleneck"]; newcomer?: boolean; urgent?: boolean; /** The order advised to this very person. */ lead?: StepKey[] } = {}): StepKey {
+  const had = new Set(done), want = [...(o.bottleneck ? CURE[o.bottleneck] : []), ...(o.lead ?? []), ...(o.urgent ? (["people"] as const) : []), ...(o.newcomer ? (["projects"] as const) : []), ...ORDER];
   const fresh = want.find((k) => !had.has(k));
   if (fresh) return fresh;
   // Everything has been done once: the one left alone for the longest time.

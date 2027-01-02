@@ -64,7 +64,7 @@ claude setup-token
 Or do it all on the server: `./deploy/claude.sh` signs in, saves the token, checks that Claude answers and puts failed CVs back in the queue.
 
 Put the printed token into `.env` as `CLAUDE_CODE_OAUTH_TOKEN` and run `./deploy/setup.sh` again.
-CV parsing and application drafts then go through the Claude Code CLI inside the container
+CV parsing, the deep read on "My way" and application drafts then go through the Claude Code CLI inside the container
 (no tools, print mode). When `ANTHROPIC_API_KEY` is set it takes priority; use the API for real users.
 
 CVs are parsed in the background by the `worker` container. With neither set, they wait in the queue,
@@ -153,6 +153,6 @@ The database is not published outside Docker; only the other containers reach it
 
 CVs are personal data. The privacy page says the server is in the EU, so use an EU region (Frankfurt or Amsterdam).
 They are stored on this server only, consent recorded on upload, export at `/api/me/export`,
-full deletion from the profile page. CV text is sent to Anthropic for parsing; say so in the privacy notice.
+full deletion from the profile page. CV text is sent to Anthropic for parsing, and facts, answers and step notes for the deep read; the privacy notice says so.
 
 Leftovers from the earlier hosted plan (`fly.toml`, `packages/db/supabase/`) are unused and can be deleted.

@@ -1,13 +1,14 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { ROLE_CHOICES, levelDown, marketOf, measure, readNeed } from "@air/core";
-import { type Claim, type NoPromise, claimGuarantee, doStep, ensureProfile, foundJob, giveGuarantee, journeyOf, loadProfile, notFound, pauseJourney, savePreferences, saveNeed, startJourney, stopSubscription, viewJourney } from "@air/db";
+import { llmMode } from "@air/core/src/llm/claude-cli";
+import { type Claim, type NoPromise, askAnalysis, claimGuarantee, doStep, ensureProfile, foundJob, giveGuarantee, journeyOf, loadProfile, notFound, pauseJourney, savePreferences, saveNeed, startJourney, stopSubscription, viewJourney } from "@air/db";
 import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { confirmedOnly } from "@/lib/draft";
 import { getT, here } from "@/lib/i18n";
 import { currentJobs } from "@/lib/jobs";
-import { ownMarket, weeksFor, widthOf } from "@/lib/path";
+import { myAnalysis, ownMarket, weeksFor, widthOf } from "@/lib/path";
 import { payConfig } from "@/lib/pay";
 
 const fresh = () => revalidatePath("/app", "layout");
@@ -43,6 +44,15 @@ export async function goNow(how: "keep" | "add" | "switch", role?: string): Prom
   }
   fresh();
   return {};
+}
+
+/** A new deep read: when something has changed, or after four weeks. */
+export async function analyseAgain(): Promise<boolean> {
+  const user = await requireUser(), [p, j] = await Promise.all([loadProfile(sql, user.id), journeyOf(sql, user.id)]);
+  if (!p || !j || llmMode() === "none" || (await myAnalysis(p, j.need))?.mayAsk !== "yes") return false;
+  const ok = await askAnalysis(sql, p, j.need);
+  fresh();
+  return ok;
 }
 
 export async function stepNow(n: number, note: string): Promise<boolean> {

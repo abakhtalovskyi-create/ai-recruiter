@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { CvExtraction } from "@air/core";
 import {
-  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, letters, listUsers, logAdmin, mailOn, payRefund, refundedByHand, queueMail, requestTask, retryCv, saveQuery, seller, setBlocked, stopForDeletion, voiceOf,
+  type TaskKind, applyExtraction, createReset, deleteLogin, deleteUserData, getAccount, giftAccess, letters, listUsers, logAdmin, mailOn, payRefund, refundedByHand, queueMail, retryAnalysis, requestTask, retryCv, saveQuery, seller, setBlocked, stopForDeletion, voiceOf,
 } from "@air/db";
 import type { Found } from "@/components/shell";
 import { requireAdmin } from "@/lib/auth";
@@ -32,6 +32,11 @@ export async function resetLink(_: string | null, form: FormData): Promise<strin
   return `${process.env.APP_URL ?? ""}${makeW(v.t, v.tz).to(`/reset?token=${token}`)}`;
 }
 
+export async function readAgain(form: FormData): Promise<void> {
+  const { admin, user, path } = await target(form);
+  if (await retryAnalysis(sql, user.id)) await logAdmin(sql, admin.id, "analysis_again", user.id);
+  redirect(path);
+}
 export async function gift(form: FormData): Promise<void> {
   const { admin, user, path } = await target(form);
   const days = Math.trunc(Number(str(form, "days")));
