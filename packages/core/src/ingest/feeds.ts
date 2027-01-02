@@ -80,12 +80,14 @@ export const parseHimalayas = (body: unknown): Job[] => readAll("himalayas", Him
   salary: pay(j.minSalary, j.maxSalary, j.currency, j.salaryPeriod), published: iso(j.pubDate), expires: iso(j.expiryDate),
 }));
 
+/** Remote OK sends letters beyond ASCII encoded twice: "ŌURA" and "don’t" arrive as pairs and triples of Latin-1 signs. */
+const twice = (s: string) => s.replace(/[\u00c2-\u00f4][\u0080-\u00bf]+/g, (x) => { try { return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(x, (c) => c.charCodeAt(0))); } catch { return x; } });
 const RemoteOk = z.object({
   id: z.coerce.string(), position: z.string(), company: z.string(), url: z.string(), location: str, description: str, date: str, salary_min: num, salary_max: num,
 });
 /** The first row is the legal notice, which has no position and so falls out. */
 export const parseRemoteOk = (body: unknown): Job[] => readAll("remoteok", RemoteOk, rowsOf("remoteok", body), (j) => ({
-  id: j.id, company: j.company, title: j.position, url: j.url, html: j.description ?? "", remote: true, locations: [j.location || "Remote"],
+  id: j.id, company: twice(j.company), title: twice(j.position), url: j.url, html: twice(j.description ?? ""), remote: true, locations: [twice(j.location || "Remote")],
   salary: pay(j.salary_min, j.salary_max, "USD"), published: iso(j.date),
 }));
 

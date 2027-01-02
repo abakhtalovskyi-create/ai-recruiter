@@ -14,9 +14,9 @@ describe("job sites with open feeds", () => {
     expect(parseHimalayas({ jobs: [himalaya({ locationRestrictions: ["Poland"] })] })[0]!.locations).toEqual(["Poland"]);
   });
   it("skips the legal notice of Remote OK and its zero salaries", () => {
-    const jobs = parseRemoteOk([{ legal: "API Terms of Service" }, { id: "77", position: "React Developer", company: "Beta", url: "https://remoteok.com/remote-jobs/77", date: "2027-01-01T10:00:00+00:00", location: "", salary_min: 0, salary_max: 0, description: "x" }]);
+    const jobs = parseRemoteOk([{ legal: "API Terms of Service" }, { id: "77", position: "React Developer", company: "\u00c5\u008cURA", url: "https://remoteok.com/remote-jobs/77", date: "2027-01-01T10:00:00+00:00", location: "", salary_min: 0, salary_max: 0, description: "x" }]);
     expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({ externalId: "77", locations: ["Remote"], salary: undefined, publishedAt: "2027-01-01T10:00:00.000Z" });
+    expect(jobs[0]).toMatchObject({ externalId: "77", company: "ŌURA", locations: ["Remote"], salary: undefined, publishedAt: "2027-01-01T10:00:00.000Z" });
   });
   it("reads Jobicy, Remotive and Arbeitnow", () => {
     expect(parseJobicy({ jobs: [{ id: 5, url: "https://jobicy.com/jobs/5-qa", jobTitle: "QA Engineer &amp; Tester", companyName: "C", jobGeo: "Poland,  Ukraine", jobType: ["full-time"], jobDescription: "<p>Cypress</p>", pubDate: "2027-01-01 08:00:00", salaryMin: "40", salaryMax: 60, salaryCurrency: "USD", salaryPeriod: "hourly" }] })[0])
