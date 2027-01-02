@@ -26,6 +26,10 @@ The script creates `.env` with random secrets, builds the image and starts every
 an existing `.env` is kept. If ports 80/443 already serve other sites, it starts without Caddy and prints
 the local address to proxy to from the existing web server.
 
+For a closed test start it as `PRIVATE=1 ./deploy/setup.sh <domain>`: the whole site then asks for one login and password
+(`SITE_LOGIN` in `.env`) and tells search engines to stay away. Payment webhooks do not pass either, so empty `SITE_LOGIN`
+and run the script again before selling.
+
 Open `https://<DOMAIN>`. Caddy gets the certificate by itself.
 
 Make yourself an administrator. The command prints a one-time link to set the password:
